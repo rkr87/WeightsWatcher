@@ -1,0 +1,33 @@
+## Interface: 30300
+## Title: Weights Watcher
+## Notes: Ranks gear according to customizable stat weights
+## Author: The Flying Squirrels
+## Version: 1.3r2
+## OptionalDeps: AtlasLoot
+## SavedVariables: ww_vars
+## SavedVariablesPerCharacter: ww_charVars, ww_setOptions
+## X-Category: Interface Enhancements
+## X-Compatible-With: 40000
+## X-License: GPLv2
+
+Libs\AceLibrary\AceLibrary.lua
+Libs\AceOO-2.0\AceOO-2.0.lua
+Libs\AceAddon-2.0\AceAddon-2.0.lua
+Libs\AceEvent-2.0\AceEvent-2.0.lua
+Libs\AceHook-2.1\AceHook-2.1.lua
+
+Regexps.lua
+
+Locales\locales.xml
+
+GemIds.lua
+config.xml
+weights.xml
+Upgrade.lua
+defaults.lua
+HiddenTooltip.xml
+WeightsWatcher.lua
+
+setaware.lua
+launcher.lua
+results.lua

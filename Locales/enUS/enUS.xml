@@ -1,0 +1,21 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\FrameXML\UI.xsd">
+	<Script file="base.lua"/>
+	<Script file="gems.lua"/>
+	<Script file="stats.lua"/>
+	<Script file="slots.lua"/>
+	<Script file="classes-specs.lua"/>
+	<Script file="patterns-generic.lua"/>
+	<Script file="patterns-sockets.lua"/>
+	<Script file="patterns-socket-bonuses.lua"/>
+	<Script file="patterns-equip-stats.lua"/>
+	<Script file="patterns-elixirs.lua"/>
+	<Script file="patterns-food.lua"/>
+	<Script file="patterns-enchants.lua"/>
+	<Script file="patterns-fishing.lua"/>
+	<Script file="patterns-use-effects.lua"/>
+	<Script file="patterns-cooldown-use-effects.lua"/>
+	<Script file="patterns-stacking-equip-effects.lua"/>
+	<Script file="patterns.lua"/>
+	<Script file="dropdown-options.lua"/>
+</Ui>
