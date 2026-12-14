@@ -3,6 +3,9 @@ local frames={}; local dropdownInit
 local noop=function() end
 local mt; mt={__index=function(t,k)
  if k=='CreateFontString' or k=='CreateTexture' then return function() return setmetatable({scripts={}},mt) end end
+ if k=='Left' or k=='Middle' or k=='Right' or k=='GetFontString' then return nil end
+ if k=='GetWidth' then return function() return 900 end end
+ if k=='GetHeight' then return function() return 430 end end
  if k=='SetScript' then return function(self,n,f) self.scripts[n]=f end end
  if k=='GetName' then return function(self) return self.name end end
  if k=='IsShown' then return function(self) return self.shown end end
@@ -32,6 +35,9 @@ function PickupInventoryItem(s) cursor,inventory[s]=inventory[s],cursor end
 function PickupContainerItem(b,s) cursor,containers[b][s]=containers[b][s],cursor end
 function GetItemIcon() return 'icon' end
 function GetItemInfo() return 'Mock Helm' end
+function FauxScrollFrame_GetOffset() return 0 end
+function FauxScrollFrame_Update() end
+function FauxScrollFrame_OnVerticalScroll() end
 function IsShiftKeyDown() return false end
 WeightsWatcher={IdealEnchantStatText=function() return '+50 AP' end,bestSetResults={
  {displayName='One',delta=5,bagCount=2,bankCount=0,bankOpen=false,skipped=0,caps={},totals={},items={{slot='Head',targetSlot=1,link='item:1',where='bag 0',bag=0,bagSlot=1,idealEnchant='Torment',idealEnchantStats={['attack power']=50}}}},
@@ -40,11 +46,12 @@ WeightsWatcher={IdealEnchantStatText=function() return '+50 AP' end,bestSetResul
 function WeightsWatcher.BestSet() end
 function WeightsWatcher.IsBankAccessible() return false end
 function WeightsWatcher.GetStoredItemLink(b,s) return GetContainerItemLink(b,s) end
+assert(loadfile('ui_theme.lua'))()
 assert(loadfile('results.lua'))()
 WeightsWatcher.ShowBestSetResults()
 assert(WWBestSetResults.shown and WWBestSetDropdown.text=='One')
 local firstRow; for _,f in ipairs(frames) do if f.link=='item:1' then firstRow=f end end
-assert(firstRow.equip.enabled); assert(firstRow.itemText.text=='Mock Helm — +50 AP',firstRow.itemText.text); firstRow.equip.scripts.OnClick(); assert(inventory[1]=='item:1' and not cursor); assert(not firstRow.equip.enabled)
+assert(firstRow.equip.enabled); assert(firstRow.itemText.text=='Mock Helm',firstRow.itemText.text); assert(firstRow.enchantText.text:find('+50 AP',1,true)); firstRow.equip.scripts.OnClick(); assert(inventory[1]=='item:1' and not cursor); assert(not firstRow.equip.shown)
 dropdownInit(WWBestSetDropdown,1); assert(#menu==2); menu[2].func()
 assert(WWBestSetDropdown.text=='Two')
 local found=false
