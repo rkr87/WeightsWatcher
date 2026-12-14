@@ -23,7 +23,7 @@ for i=1,17 do
  row:SetHighlightTexture('Interface\\QuestFrame\\UI-QuestTitleHighlight','ADD')
  local slot=row:CreateFontString(nil,'OVERLAY','GameFontNormalSmall'); slot:SetPoint('LEFT',0,0); slot:SetWidth(80); slot:SetJustifyH('LEFT')
  local icon=row:CreateTexture(nil,'ARTWORK'); icon:SetWidth(18); icon:SetHeight(18); icon:SetPoint('LEFT',82,0)
- local name=row:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); name:SetPoint('LEFT',104,0); name:SetWidth(235); name:SetJustifyH('LEFT'); name:SetWordWrap(false)
+ local name=row:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); name:SetPoint('LEFT',104,0); name:SetWidth(300); name:SetJustifyH('LEFT'); name:SetWordWrap(false)
  local where=row:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); where:SetPoint('RIGHT',-75,0); where:SetWidth(135); where:SetJustifyH('RIGHT')
  row.slotText=slot; row.icon=icon; row.itemText=name; row.locationText=where
  local equip=CreateFrame('Button',nil,row,'UIPanelButtonTemplate'); equip:SetWidth(65); equip:SetHeight(20); equip:SetPoint('RIGHT',0,0); equip:SetText('Equip'); row.equip=equip
@@ -60,6 +60,8 @@ for i=1,17 do
    if self.item then
     GameTooltip:AddLine('Idealized set build',0.3,1,0.3)
     GameTooltip:AddLine('Recommended enchant: '..(self.item.idealEnchant or 'none'),1,1,1,true)
+    local enchantStats=WeightsWatcher.IdealEnchantStatText and WeightsWatcher.IdealEnchantStatText(self.item.idealEnchantStats)
+    if enchantStats and enchantStats~='' then GameTooltip:AddLine('Grants: '..enchantStats,0.85,0.95,0.75,true) end
     if self.item.enchantProc then GameTooltip:AddLine('Proc estimate: '..self.item.enchantProc,0.8,0.8,0.8,true) end
     if self.item.idealGems and #self.item.idealGems>0 then GameTooltip:AddLine('Recommended gems: '..table.concat(self.item.idealGems,', '),1,1,1,true) end
    end
@@ -70,7 +72,7 @@ for i=1,17 do
  row:SetScript('OnClick',function(self) if self.link and IsShiftKeyDown() and ChatEdit_InsertLink then ChatEdit_InsertLink(self.link) end end)
  slotRows[i]=row
 end
-local note=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); note:SetPoint('BOTTOMLEFT',28,47); note:SetWidth(590); note:SetJustifyH('LEFT'); note:SetText('Scores assume ideal gems and weight-selected enchants, independent of what is currently installed. Hover an item to see the suggested build; proc enchants use estimates.')
+local note=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); note:SetPoint('BOTTOMLEFT',28,47); note:SetWidth(590); note:SetJustifyH('LEFT'); note:SetText('Scores assume ideal gems and weight-selected enchants, independent of what is currently installed. Enchant stats appear beside each item; hover for the enchant name and proc assumptions. Bank contents are cached when opened; cached items cannot be equipped until the bank is open.')
 local recalc=CreateFrame('Button',nil,frame,'UIPanelButtonTemplate'); recalc:SetWidth(120); recalc:SetHeight(22); recalc:SetPoint('BOTTOMRIGHT',-145,15); recalc:SetText('Recalculate'); recalc:SetScript('OnClick',function() WeightsWatcher.BestSet() end)
 local cancel=CreateFrame('Button',nil,frame,'UIPanelButtonTemplate'); cancel:SetWidth(110); cancel:SetHeight(22); cancel:SetPoint('BOTTOMRIGHT',-28,15); cancel:SetText('Cancel search')
 refresh=function()
@@ -81,14 +83,18 @@ refresh=function()
  end
  UIDropDownMenu_SetText(dropdown,result.displayName)
  summary:SetText(WeightsWatcher.searchRunning and 'SEARCH IN PROGRESS' or (WeightsWatcher.searchStatus and 'SEARCH STOPPED' or string.format('Search complete: %+.2f',result.delta)))
- scan:SetText('Scanned '..result.bagCount..' bag items'..(result.bankOpen and ('; bank: '..result.bankCount..' items in '..(result.bankSlots or 0)..' slots ('..(result.bankBags or 0)..' bank bags).') or '; bank closed (open it and recalculate).')..(result.skipped>0 and (' Skipped: '..result.skipped..'.') or '')..((result.uncached or 0)>0 and (' Uncached: '..result.uncached..'; retry.') or '')..((result.scanErrors or 0)>0 and (' Read errors: '..result.scanErrors..'.') or '')..((result.dominated or 0)>0 and (' Ruled out: '..result.dominated..'.') or ''))
+ scan:SetText('Scanned '..result.bagCount..' bag items'..(result.bankOpen and ('; bank: '..result.bankCount..' items in '..(result.bankSlots or 0)..' slots ('..(result.bankBags or 0)..' bank bags).') or (result.bankCached and ('; bank closed; using '..result.bankCount..' cached items (open it to refresh).') or '; bank closed; no bank cache yet (open it once to cache).'))..(result.skipped>0 and (' Skipped: '..result.skipped..'.') or '')..((result.uncached or 0)>0 and (' Uncached: '..result.uncached..'; retry.') or '')..((result.scanErrors or 0)>0 and (' Read errors: '..result.scanErrors..'.') or '')..((result.dominated or 0)>0 and (' Ruled out: '..result.dominated..'.') or ''))
  if WeightsWatcher.searchStatus then scan:SetText(WeightsWatcher.searchStatus..' (completed templates shown)') end
  local parts={}; for key,cap in pairs(result.caps) do if cap>0 then parts[#parts+1]=string.format('%s %.0f/%.0f',key,result.totals[key] or 0,cap) end end
  table.sort(parts); capText:SetText(#parts>0 and ('Targets: '..table.concat(parts,'   /   ')) or 'No rating targets enabled for this template.')
  for i,row in ipairs(slotRows) do
   local item=result.items[i]
   if item then
-   row.item=item; row.slotText:SetText(item.slot); row.link=item.link; row.itemText:SetText(item.link or '(empty)'); row.locationText:SetText(item.where or '')
+   row.item=item; row.slotText:SetText(item.slot); row.link=item.link
+   local itemName=item.link and GetItemInfo and GetItemInfo(item.link) or item.link or '(empty)'
+   local enchantStats=WeightsWatcher.IdealEnchantStatText and WeightsWatcher.IdealEnchantStatText(item.idealEnchantStats) or ''
+   if enchantStats~='' then itemName=itemName..' — '..enchantStats end
+   row.itemText:SetText(itemName or '(empty)'); row.locationText:SetText(item.where or '')
    local texture=item.link and GetItemIcon(item.link); if texture then row.icon:SetTexture(texture); row.icon:Show() else row.icon:Hide() end
    local already=item.link and item.targetSlot and GetInventoryItemLink('player',item.targetSlot)==item.link
    local accessible=item.bag==nil or (item.bag~=-1 and item.bag<5) or bankOpen

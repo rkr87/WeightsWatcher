@@ -77,7 +77,7 @@ local options = {
   {name='Superior Potency', stats={['attack power']=65}}, {name='Greater Potency', stats={['attack power']=50}},
   {name='Exceptional Agility', stats={agility=26}}, {name='Accuracy', stats={['critical strike rating']=25,['hit rating']=25}},
   {name='Berserking (estimated average)', stats={['attack power']=100}, proc='400 AP for 15s; estimated 25% uptime'},
-  {name='Mongoose (estimated average)', stats={agility=30}, proc='120 agility for 15s; estimated 25% uptime; haste-percent component omitted'},
+  {name='Mongoose (estimated average)', stats={agility=30}, proc='120 agility for 15s; estimated 25% uptime; haste-percent component omitted',legacy=true,minItemLevel=35},
   {name='Executioner (estimated average)', stats={['armor penetration rating']=30}, proc='120 armor penetration for 15s; estimated 25% uptime'},
   {name='Black Magic (estimated average)', stats={['haste rating']=58}, proc='250 haste for 10s; estimated 23% uptime'},
  },
@@ -91,6 +91,14 @@ local options = {
  },
 }
 
+-- Older enchants remain valid on low-item-level gear. Every unmarked option
+-- below is a Northrend-era enchant and requires item level 60; these are never
+-- proposed for heirlooms, even when the client reports their scaled item level.
+for _,list in pairs(options) do
+ for _,option in ipairs(list) do
+  if not option.legacy then option.minItemLevel=60; option.northrend=true end
+ end
+end
 local professionSpellIDs = {
  Enchanting=7411, Engineering=4036, Blacksmithing=2018, Jewelcrafting=25229,
  Tailoring=3908, Leatherworking=2108, Inscription=45357,
@@ -131,7 +139,7 @@ local function weightStats(stats,scale)
  end
  return score
 end
-function WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype)
+function WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype,itemLevel,itemQuality)
  local key
  if slot==1 then key='head' elseif slot==3 then key='shoulder' elseif slot==5 then key='chest'
  elseif slot==8 then key='feet' elseif slot==9 then key='wrist'
@@ -141,14 +149,36 @@ function WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype)
  elseif slot==18 then key='ranged'
  elseif slot==7 then key='legs' end
  local best,bestScore=nil,0
+ local heirloom=(itemQuality==7 or itemQuality=='7')
  for _,option in ipairs(options[key] or {}) do
-  if WeightsWatcher.HasProfession(option.profession) and (not option.twoHanded or loc=='INVTYPE_2HWEAPON') then
+  local levelOK=not option.minItemLevel or (type(itemLevel)=='number' and itemLevel>=option.minItemLevel)
+  local expansionOK=not option.northrend or not heirloom
+  if levelOK and expansionOK and WeightsWatcher.HasProfession(option.profession) and (not option.twoHanded or loc=='INVTYPE_2HWEAPON') then
    local value=weightStats(option.stats,scale)
    if value>bestScore then best,bestScore=option,value end
   end
  end
  if best then return best,bestScore end
  return {name='No stat enchant',stats={}},0
+end
+local displayStatNames={
+ ['attack power']='AP',['critical strike rating']='crit rating',['armor penetration rating']='armor penetration rating',
+ ['hit rating']='hit rating',['spell hit rating']='spell hit rating',['expertise rating']='expertise rating',
+ ['haste rating']='haste rating',['defense rating']='defense rating',['dodge rating']='dodge rating',
+ ['resilience rating']='resilience rating',['spell power']='spell power',['all stats']='all stats',
+ ['mp5']='mana per 5 sec',agility='agility',armor='armor',intellect='intellect',spirit='spirit',stamina='stamina',strength='strength',
+ ['shadow resistance']='shadow resistance',['spell penetration']='spell penetration',['ranged weapon damage']='ranged weapon damage',
+}
+function WeightsWatcher.IdealEnchantStatText(stats)
+ local parts={}
+ for stat,value in pairs(stats or {}) do
+  if type(value)=='number' and value~=0 then
+   local label=displayStatNames[stat] or stat
+   parts[#parts+1]=string.format('%+g %s',value,label)
+  end
+ end
+ table.sort(parts)
+ return table.concat(parts,', ')
 end
 function WeightsWatcher.IdealEnchantOptions() return options end
 function WeightsWatcher.GetProfessionFlags()

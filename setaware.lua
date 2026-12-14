@@ -11,10 +11,17 @@ local relicClass = { Idol='DRUID', Libram='PALADIN', Totem='SHAMAN', Sigil='DEAT
 local weaponSkills = { ['One-Handed Axes']='Axes', ['Two-Handed Axes']='Two-Handed Axes', ['One-Handed Maces']='Maces', ['Two-Handed Maces']='Two-Handed Maces', ['One-Handed Swords']='Swords', ['Two-Handed Swords']='Two-Handed Swords', Daggers='Daggers', Staves='Staves', Polearms='Polearms', ['Fist Weapons']='Fist Weapons', Bows='Bows', Guns='Guns', Crossbows='Crossbows', Wands='Wands', Thrown='Thrown' }
 -- BankFrame can be replaced or hidden by a bank addon; use banker events.
 local bankerOpen=false
+local cachedBankItems={}
+local cachedBankSlots,cachedBankBags=0,0
+local cachedBankValid=false
 if CreateFrame then
  local watcher=CreateFrame('Frame')
- watcher:RegisterEvent('BANKFRAME_OPENED'); watcher:RegisterEvent('BANKFRAME_CLOSED')
- watcher:SetScript('OnEvent',function(_,event) bankerOpen=(event=='BANKFRAME_OPENED') end)
+ watcher:RegisterEvent('BANKFRAME_OPENED'); watcher:RegisterEvent('BANKFRAME_CLOSED'); watcher:RegisterEvent('BAG_UPDATE')
+ watcher:SetScript('OnEvent',function(_,event)
+  if event=='BANKFRAME_OPENED' then bankerOpen=true
+  elseif event=='BANKFRAME_CLOSED' then bankerOpen=false end
+  if bankerOpen and (event=='BANKFRAME_OPENED' or event=='BAG_UPDATE') and WeightsWatcher.CacheBankItems then WeightsWatcher.CacheBankItems() end
+ end)
 end
 function WeightsWatcher.IsBankAccessible()
  return bankerOpen or (BankFrame and BankFrame:IsShown()) or false
@@ -29,6 +36,28 @@ function WeightsWatcher.GetStoredItemLink(bag,slot)
   local ok,inv=pcall(BankButtonIDToInvSlotID,slot,false)
   if ok and inv then return GetInventoryItemLink('player',inv) end
  end
+end
+function WeightsWatcher.CacheBankItems()
+ if not WeightsWatcher.IsBankAccessible() then return false end
+ local fresh,slotCount,bagCount={},0,0
+ local function readBag(bag)
+  local ok,count=pcall(GetContainerNumSlots,bag)
+  if not ok or type(count)~='number' then if bag==(BANK_CONTAINER or -1) then count=28 else return end end
+  if bag==(BANK_CONTAINER or -1) and count<28 then count=28 end
+  slotCount=slotCount+count
+  if bag~=(BANK_CONTAINER or -1) and count>0 then bagCount=bagCount+1 end
+  for slot=1,count do
+   local got,link=pcall(WeightsWatcher.GetStoredItemLink,bag,slot)
+   if got and link then
+    local place=bag==(BANK_CONTAINER or -1) and ('bank slot '..slot) or ('bank bag '..(bag-4)..' slot '..slot)
+    fresh[#fresh+1]={link=link,where=place,bag=bag,bagSlot=slot}
+   end
+  end
+ end
+ readBag(BANK_CONTAINER or -1)
+ for bag=5,11 do readBag(bag) end
+ cachedBankItems=fresh; cachedBankSlots=slotCount; cachedBankBags=bagCount; cachedBankValid=true
+ return true
 end
 local function settings()
  if not ww_setOptions then ww_setOptions = {} end
@@ -267,7 +296,7 @@ local function bestGemVariant(group,scale)
  end
  return best,bestScore or 0
 end
-local function idealizedItem(link,class,scale,loc,slot,subtype)
+local function idealizedItem(link,class,scale,loc,slot,subtype,itemLevel,itemQuality)
  local baseLink=bare(link); if not baseLink then return nil end
  local info=ww_bareItemCache[baseLink]
  local ideal=ww_weightIdealCache[class][scale.name][baseLink]
@@ -293,11 +322,11 @@ local function idealizedItem(link,class,scale,loc,slot,subtype)
   end
  end
  local enchant,enchantScore
- if WeightsWatcher.BestIdealEnchant then enchant,enchantScore=WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype) end
+ if WeightsWatcher.BestIdealEnchant then enchant,enchantScore=WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype,itemLevel,itemQuality) end
  if enchant then addIdealStats(stats,enchant.stats) end
  local score=(ideal.score or 0)+(extraSockets>0 and extraGem and (extraScore or 0)*extraSockets or 0)+(enchantScore or 0)
  return {link=link,score=score,stats=stats,loc=loc,idealEnchant=enchant and enchant.name or 'No stat enchant',
-         enchantProc=enchant and enchant.proc,idealGems=labels,socketBonusActive=ideal.socketBonusActive and true or false}
+         enchantProc=enchant and enchant.proc,idealEnchantStats=enchant and copy(enchant.stats or {}) or {},idealGems=labels,socketBonusActive=ideal.socketBonusActive and true or false}
 end
 local function calculateBestSet(class,name,base,diagnosticOnly)
  local displayName=(class==WeightsWatcher.playerClass and name or class..' / '..name)
@@ -305,15 +334,15 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
  local observed=diagnosticOnly and {} or nil
  local function add(link,location,slot,bag,bagSlot)
   if not link then return end
-  local _,_,_,_,minlevel,itemType,subtype,_,loc=GetItemInfo(link)
+  local _,_,quality,itemLevel,minlevel,itemType,subtype,_,loc=GetItemInfo(link)
   local record
-  if observed then record={link=link,where=location,sourceSlot=slot,bag=bag,bagSlot=bagSlot,itemType=itemType,subtype=subtype,equipLoc=loc,minLevel=minlevel}; observed[#observed+1]=record end
+  if observed then record={link=link,where=location,sourceSlot=slot,bag=bag,bagSlot=bagSlot,itemType=itemType,subtype=subtype,equipLoc=loc,minLevel=minlevel,itemLevel=itemLevel,quality=quality}; observed[#observed+1]=record end
   if not loc then skipped=skipped+1; if record then record.reason='item info unavailable' end; return end
   local possible=equipSlots[loc]; if not possible then if record then record.reason='unsupported or non-equipment slot' end; return end
   if not slot and itemType=='Weapon' and not weaponSkills[subtype] then skipped=skipped+1; if record then record.reason='unknown weapon subtype' end; return end
   if not slot and not canUse(link,loc,subtype,minlevel) then skipped=skipped+1; if record then record.reason='class, level or item restriction' end; return end
-  local item=idealizedItem(link,class,scale,loc,possible[1],subtype); if not item then skipped=skipped+1; if record then record.reason='item data unavailable' end; return end
-  serial=serial+1; item.id=serial; if record then record.candidateID=serial; record.score=item.score; record.stats=copy(item.stats); record.idealEnchant=item.idealEnchant; record.idealGems=copy(item.idealGems) end; item.loc=loc; item.where=location; item.sourceSlot=slot; item.bag=bag; item.bagSlot=bagSlot; item.unique=uniqueInfo(link)
+  local item=idealizedItem(link,class,scale,loc,possible[1],subtype,itemLevel,quality); if not item then skipped=skipped+1; if record then record.reason='item data unavailable' end; return end
+  serial=serial+1; item.id=serial; if record then record.candidateID=serial; record.score=item.score; record.stats=copy(item.stats); record.idealEnchant=item.idealEnchant; record.idealEnchantStats=copy(item.idealEnchantStats); record.idealGems=copy(item.idealGems) end; item.loc=loc; item.where=location; item.sourceSlot=slot; item.bag=bag; item.bagSlot=bagSlot; item.unique=uniqueInfo(link)
   if slot then set[slot]=item end
   for _,s in ipairs(possible) do
    -- Off-hand weapons only when Dual Wield is actually known. Avoid Titan's Grip.
@@ -351,8 +380,15 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
  end
  for bag=0,4 do scanBag(bag,false) end
  if bank then
+  if WeightsWatcher.CacheBankItems then WeightsWatcher.CacheBankItems() end
   scanBag(BANK_CONTAINER or -1,true)
   for bag=5,11 do scanBag(bag,true) end
+ else
+  bankSlots=cachedBankSlots; bankBags=cachedBankBags
+  for _,cached in ipairs(cachedBankItems) do
+   bankFound=bankFound+1
+   add(cached.link,'cached '..cached.where,nil,cached.bag,cached.bagSlot)
+  end
  end
  local original=score(set,caps,scale,profile.priority)
  if diagnosticOnly then
@@ -362,7 +398,7 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
    for _,item in ipairs(list) do
     mapping[slot][#mapping[slot]+1]=item.id
     if not items[item.id] then
-     items[item.id]={id=item.id,link=item.link,score=item.score,stats=copy(item.stats),loc=item.loc,where=item.where,unique=item.unique,sourceSlot=item.sourceSlot,bag=item.bag,bagSlot=item.bagSlot,idealEnchant=item.idealEnchant,enchantProc=item.enchantProc,idealGems=copy(item.idealGems)}
+     items[item.id]={id=item.id,link=item.link,score=item.score,stats=copy(item.stats),loc=item.loc,where=item.where,unique=item.unique,sourceSlot=item.sourceSlot,bag=item.bag,bagSlot=item.bagSlot,idealEnchant=item.idealEnchant,enchantProc=item.enchantProc,idealEnchantStats=copy(item.idealEnchantStats),idealGems=copy(item.idealGems)}
     end
    end
   end
@@ -699,10 +735,10 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
  local rows={}
  for i=1,18 do if slots[i] then
   local item=set[i]
-  rows[#rows+1]={slot=slots[i],targetSlot=i,link=item and item.link,where=item and item.where,sourceSlot=item and item.sourceSlot,bag=item and item.bag,bagSlot=item and item.bagSlot,idealEnchant=item and item.idealEnchant,enchantProc=item and item.enchantProc,idealGems=item and copy(item.idealGems or {})}
+  rows[#rows+1]={slot=slots[i],targetSlot=i,link=item and item.link,where=item and item.where,sourceSlot=item and item.sourceSlot,bag=item and item.bag,bagSlot=item and item.bagSlot,idealEnchant=item and item.idealEnchant,enchantProc=item and item.enchantProc,idealEnchantStats=item and copy(item.idealEnchantStats or {}),idealGems=item and copy(item.idealGems or {})}
  end end
  return {class=class,name=name,displayName=displayName,delta=final-original,items=rows,
-         bankOpen=bank and true or false,bagCount=bagFound,bankCount=bankFound,
+         bankOpen=bank and true or false,bankCached=(not bank and cachedBankValid),bagCount=bagFound,bankCount=bankFound,
          skipped=skipped,uncached=uncached,scanErrors=scanErrors,bankSlots=bankSlots,bankBags=bankBags,caps=copy(caps),totals=totals,nodes=nodes,dominated=removed,optimal=true}
 
 end
