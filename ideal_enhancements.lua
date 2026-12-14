@@ -139,27 +139,31 @@ local function weightStats(stats,scale)
  end
  return score
 end
-function WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype,itemLevel,itemQuality)
- local key
- if slot==1 then key='head' elseif slot==3 then key='shoulder' elseif slot==5 then key='chest'
- elseif slot==8 then key='feet' elseif slot==9 then key='wrist'
- elseif slot==10 then key='hands' elseif slot==15 then key='cloak' elseif slot==11 or slot==12 then key='ring'
- elseif slot==16 or slot==17 then
-  if loc=='INVTYPE_SHIELD' then key='shield' else key='weapon' end
- elseif slot==18 then key='ranged'
- elseif slot==7 then key='legs' end
- local best,bestScore=nil,0
+local function enchantSlotKey(slot,loc)
+ if slot==1 then return 'head' elseif slot==3 then return 'shoulder' elseif slot==5 then return 'chest'
+ elseif slot==8 then return 'feet' elseif slot==9 then return 'wrist'
+ elseif slot==10 then return 'hands' elseif slot==15 then return 'cloak' elseif slot==11 or slot==12 then return 'ring'
+ elseif slot==16 or slot==17 then return loc=='INVTYPE_SHIELD' and 'shield' or 'weapon'
+ elseif slot==18 then return 'ranged' elseif slot==7 then return 'legs' end
+end
+function WeightsWatcher.IdealEnchantChoices(slot,loc,scale,subtype,itemLevel,itemQuality)
+ local choices={{name='No stat enchant',stats={},score=0}}
+ local key=enchantSlotKey(slot,loc)
  local heirloom=(itemQuality==7 or itemQuality=='7')
  for _,option in ipairs(options[key] or {}) do
   local levelOK=not option.minItemLevel or (type(itemLevel)=='number' and itemLevel>=option.minItemLevel)
   local expansionOK=not option.northrend or not heirloom
   if levelOK and expansionOK and WeightsWatcher.HasProfession(option.profession) and (not option.twoHanded or loc=='INVTYPE_2HWEAPON') then
-   local value=weightStats(option.stats,scale)
-   if value>bestScore then best,bestScore=option,value end
+   choices[#choices+1]={name=option.name,stats=option.stats or {},proc=option.proc,score=weightStats(option.stats or {},scale),twoHanded=option.twoHanded}
   end
  end
- if best then return best,bestScore end
- return {name='No stat enchant',stats={}},0
+ return choices
+end
+function WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype,itemLevel,itemQuality)
+ local choices=WeightsWatcher.IdealEnchantChoices(slot,loc,scale,subtype,itemLevel,itemQuality)
+ local best,bestScore=choices[1],0
+ for _,option in ipairs(choices) do if option.score>bestScore then best,bestScore=option,option.score end end
+ return best,bestScore
 end
 local displayStatNames={
  ['attack power']='AP',['critical strike rating']='crit rating',['armor penetration rating']='armor penetration rating',

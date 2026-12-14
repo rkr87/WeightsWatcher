@@ -296,41 +296,150 @@ local function bestGemVariant(group,scale)
  end
  return best,bestScore or 0
 end
-local function idealizedItem(link,class,scale,loc,slot,subtype,itemLevel,itemQuality)
- local baseLink=bare(link); if not baseLink then return nil end
- local info=ww_bareItemCache[baseLink]
- local ideal=ww_weightIdealCache[class][scale.name][baseLink]
- if not info or not ideal then return nil end
- local stats={}; addIdealStats(stats,info.normalStats)
- local labels={}
- for _,group in ipairs(ideal.gemStats or {}) do
-  local gem=bestGemVariant(group,scale)
-  if gem then addIdealStats(stats,gem[3]); labels[#labels+1]=gem[2] end
- end
- if ideal.socketBonusActive then addIdealStats(stats,info.socketBonusStat) end
- -- A belt buckle is a normal, widely available extra socket; Blacksmithing
- -- adds one each to bracers and gloves. Treat each as an ideal gem socket.
- local extraSockets=(slot==6 and 1 or 0)
- if (slot==9 or slot==10) and WeightsWatcher.HasProfession and WeightsWatcher.HasProfession('Blacksmithing') then extraSockets=1 end
- local extraGem,extraScore
- if extraSockets>0 and ideal.bestGems and ideal.bestGems.overall then
-  local gemStats=WeightsWatcher.getGemStats({ideal.bestGems.overall})
-  extraGem=gemStats and gemStats[1] and bestGemVariant(gemStats[1],scale)
-  if extraGem then
-   extraScore=ideal.bestGems.overallScore or 0
-   for i=1,extraSockets do addIdealStats(stats,extraGem[3]); labels[#labels+1]=extraGem[2]..(slot==6 and ' (belt buckle)' or ' (Blacksmithing socket)') end
+local function cappedStatNames(caps)
+ local seen,names={},{}
+ for key,cap in pairs(caps or {}) do if cap>0 then
+  local name=statNames[key]
+  if name and not seen[name] then seen[name]=true; names[#names+1]=name end
+  if (key=='spellhit' or key=='rangedhit') and not seen[statNames.hit] then seen[statNames.hit]=true; names[#names+1]=statNames.hit end
+ end end
+ table.sort(names)
+ return names
+end
+local function capSignature(stats,names)
+ local parts={}; for _,name in ipairs(names) do parts[#parts+1]=string.format('%.17g',stats[name] or 0) end
+ return table.concat(parts,';')
+end
+local function allConfiguredGemOptions(socketColor,scale,capNames,allowMismatch,extraSocket)
+ local choices={{stats={},score=0,name=nil,matched=false}}
+ if not ww_gems then return choices end
+ local qualityLimit=(ww_vars.options.gems and ww_vars.options.gems.qualityLimit) or 7
+ local bySignature={}
+ for source,types in pairs(ww_gems) do
+  if ww_vars.options.gems.sources[source] then
+   for gemType,qualities in pairs(types) do
+    if ww_vars.options.gems.types[gemType] and (gemType~='Jewelcrafter-Only' or not WeightsWatcher.HasProfession or WeightsWatcher.HasProfession('Jewelcrafting')) then
+     for quality=qualityLimit,1,-1 do
+      for _,gemInfo in pairs(qualities[quality] or {}) do
+       local color=gemInfo[1]
+       local matches=not extraSocket and socketColor and WeightsWatcher.matchesSocket(color,socketColor) or false
+       local eligible
+       if extraSocket then eligible=color~='meta'
+       elseif socketColor=='meta' then eligible=matches
+       else eligible=color~='meta' and (matches or allowMismatch) end
+       if eligible then
+        local stats={}; addIdealStats(stats,gemInfo[3])
+        local gemScore=WeightsWatcher.calculateWeight({normalStats={}},{socketBonusActive=false,gemStats={{gemInfo}}},scale)
+        local signature=capSignature(stats,capNames)..(matches and '|M' or '|X')
+        local old=bySignature[signature]
+        if not old or gemScore>old.score then bySignature[signature]={stats=stats,score=gemScore,name=gemInfo[2],gemInfo=gemInfo,matched=matches} end
+       end
+      end
+     end
+    end
+   end
   end
  end
- local enchant,enchantScore
- if WeightsWatcher.BestIdealEnchant then enchant,enchantScore=WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype,itemLevel,itemQuality) end
- if enchant then addIdealStats(stats,enchant.stats) end
- local score=(ideal.score or 0)+(extraSockets>0 and extraGem and (extraScore or 0)*extraSockets or 0)+(enchantScore or 0)
- return {link=link,score=score,stats=stats,loc=loc,idealEnchant=enchant and enchant.name or 'No stat enchant',
-         enchantProc=enchant and enchant.proc,idealEnchantStats=enchant and copy(enchant.stats or {}) or {},idealGems=labels,socketBonusActive=ideal.socketBonusActive and true or false}
+ for _,option in pairs(bySignature) do choices[#choices+1]=option end
+ table.sort(choices,function(a,b) if a.score~=b.score then return a.score>b.score end; return (a.name or '')<(b.name or '') end)
+ return choices
+end
+local function idealGemLoadouts(info,scale,caps,slot)
+ local socketNames=info.sockets or {}
+ local capNames=cappedStatNames(caps)
+ local allowMismatch=ww_vars.options.gems.breakSocketColors or not ww_vars.options.gems.neverBreakSocketColors
+ local states={{stats={},score=0,labels={},allMatched=true}}
+ local function applySocketOptions(options,isRealSocket)
+  local nextStates,positions={},{}
+  for _,state in ipairs(states) do for _,option in ipairs(options) do
+   local stats=copy(state.stats); addIdealStats(stats,option.stats)
+   local labels=copy(state.labels); if option.name then labels[#labels+1]=option.name end
+   local matched=state.allMatched and (not isRealSocket or option.matched)
+   local key=capSignature(stats,capNames)..(matched and '|M' or '|X')
+   local oldIndex=positions[key]
+   local score=state.score+option.score
+   if not oldIndex then
+    local new={stats=stats,score=score,labels=labels,allMatched=matched}; nextStates[#nextStates+1]=new; positions[key]=#nextStates
+   elseif score>nextStates[oldIndex].score then
+    nextStates[oldIndex]={stats=stats,score=score,labels=labels,allMatched=matched}
+   end
+  end end
+  states=nextStates
+ end
+ for _,socket in ipairs(socketNames) do
+  local color=ww_englishSocketColors[socket] or socket
+  applySocketOptions(allConfiguredGemOptions(color,scale,capNames,allowMismatch,false),true)
+ end
+ local extraSockets=(slot==6 and 1 or 0)
+ if (slot==9 or slot==10) and WeightsWatcher.HasProfession and WeightsWatcher.HasProfession('Blacksmithing') then extraSockets=1 end
+ for i=1,extraSockets do
+  local options=allConfiguredGemOptions(nil,scale,capNames,true,true)
+  for _,option in ipairs(options) do if option.name then option.name=option.name..(slot==6 and ' (belt buckle)' or ' (Blacksmithing socket)') end end
+  applySocketOptions(options,false)
+ end
+ local bonusActive=#socketNames>0
+ local bonusScore=0
+ local bonusStats={}
+ if bonusActive then
+  bonusScore=WeightsWatcher.calculateWeight({normalStats={},socketBonusStat=info.socketBonusStat},{socketBonusActive=true,gemStats={}},scale)
+  addIdealStats(bonusStats,info.socketBonusStat)
+ end
+ local result={}
+ for _,state in ipairs(states) do
+  local active=bonusActive and state.allMatched
+  local stats=copy(state.stats); if active then addIdealStats(stats,bonusStats) end
+  result[#result+1]={stats=stats,score=state.score+(active and bonusScore or 0),labels=state.labels,socketBonusActive=active}
+ end
+ return result
+end
+local function idealizedItemVariants(link,class,scale,loc,slot,subtype,itemLevel,itemQuality,caps)
+ local baseLink=bare(link); if not baseLink then return nil end
+ local info=ww_bareItemCache[baseLink]
+ if not info then return nil end
+ local baseStats={}; addIdealStats(baseStats,info.normalStats)
+ local baseScore=0
+ local gemLoadouts
+ if ww_gems and WeightsWatcher.calculateWeight and ww_vars.options.gems then
+  baseScore=WeightsWatcher.calculateWeight(info,{socketBonusActive=false,gemStats={}},scale)
+  gemLoadouts=idealGemLoadouts(info,scale,caps,slot)
+ else
+  local ideal=ww_weightIdealCache[class][scale.name][baseLink]
+  if not ideal then return nil end
+  local gemStats={}; local labels={}
+  for _,group in ipairs(ideal.gemStats or {}) do
+   local gem=bestGemVariant(group,scale)
+   if gem then addIdealStats(gemStats,gem[3]); labels[#labels+1]=gem[2] end
+  end
+  if ideal.socketBonusActive then addIdealStats(gemStats,info.socketBonusStat) end
+  local extraSockets=(slot==6 and 1 or 0)
+  if (slot==9 or slot==10) and WeightsWatcher.HasProfession and WeightsWatcher.HasProfession('Blacksmithing') then extraSockets=1 end
+  local extraGem,extraScore
+  if extraSockets>0 and ideal.bestGems and ideal.bestGems.overall then
+   local gemData=WeightsWatcher.getGemStats({ideal.bestGems.overall})
+   extraGem=gemData and gemData[1] and bestGemVariant(gemData[1],scale)
+   if extraGem then extraScore=(ideal.bestGems.overallScore or 0)*extraSockets; addIdealStats(gemStats,extraGem[3]); labels[#labels+1]=extraGem[2] end
+  end
+  gemLoadouts={{stats=gemStats,score=(ideal.score or baseScore)-baseScore+(extraScore or 0),labels=labels,socketBonusActive=ideal.socketBonusActive}}
+ end
+ local choices=WeightsWatcher.IdealEnchantChoices and WeightsWatcher.IdealEnchantChoices(slot,loc,scale,subtype,itemLevel,itemQuality)
+ if not choices then
+  local enchant,enchantScore
+  if WeightsWatcher.BestIdealEnchant then enchant,enchantScore=WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype,itemLevel,itemQuality) end
+  choices={{name=enchant and enchant.name or 'No stat enchant',stats=enchant and enchant.stats or {},proc=enchant and enchant.proc,score=enchantScore or 0}}
+ end
+ local variants={}
+ for _,gems in ipairs(gemLoadouts) do for _,enchant in ipairs(choices) do
+  local stats=copy(baseStats); addIdealStats(stats,gems.stats); addIdealStats(stats,enchant.stats)
+  variants[#variants+1]={link=link,score=baseScore+(gems.score or 0)+(enchant.score or 0),stats=stats,loc=loc,
+   idealEnchant=enchant.name or 'No stat enchant',enchantProc=enchant.proc,
+   idealEnchantStats=copy(enchant.stats or {}),idealGems=copy(gems.labels or {}),
+   socketBonusActive=gems.socketBonusActive and true or false}
+ end end
+ return variants
 end
 local function calculateBestSet(class,name,base,diagnosticOnly)
  local displayName=(class==WeightsWatcher.playerClass and name or class..' / '..name)
- local scale=namedScale(base,name); local savedProfile=WeightsWatcher.SetProfile(class,name); local profile={caps=copy(savedProfile.caps),priority=savedProfile.priority or 0}; local caps=profile.caps; local set={}; local candidates={}; local serial=0; local skipped=0; local bagFound=0; local bankFound=0; local bankSlots=0; local bankBags=0; local uncached=0; local scanErrors=0
+ local scale=namedScale(base,name); local savedProfile=WeightsWatcher.SetProfile(class,name); local profile={caps=copy(savedProfile.caps),priority=savedProfile.priority or 0}; local caps=profile.caps; local set={}; local candidates={}; local serial=0; local variantSerial=0; local skipped=0; local bagFound=0; local bankFound=0; local bankSlots=0; local bankBags=0; local uncached=0; local scanErrors=0
  local observed=diagnosticOnly and {} or nil
  local function add(link,location,slot,bag,bagSlot)
   if not link then return end
@@ -341,16 +450,54 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   local possible=equipSlots[loc]; if not possible then if record then record.reason='unsupported or non-equipment slot' end; return end
   if not slot and itemType=='Weapon' and not weaponSkills[subtype] then skipped=skipped+1; if record then record.reason='unknown weapon subtype' end; return end
   if not slot and not canUse(link,loc,subtype,minlevel) then skipped=skipped+1; if record then record.reason='class, level or item restriction' end; return end
-  local item=idealizedItem(link,class,scale,loc,possible[1],subtype,itemLevel,quality); if not item then skipped=skipped+1; if record then record.reason='item data unavailable' end; return end
-  serial=serial+1; item.id=serial; if record then record.candidateID=serial; record.score=item.score; record.stats=copy(item.stats); record.idealEnchant=item.idealEnchant; record.idealEnchantStats=copy(item.idealEnchantStats); record.idealGems=copy(item.idealGems) end; item.loc=loc; item.where=location; item.sourceSlot=slot; item.bag=bag; item.bagSlot=bagSlot; item.unique=uniqueInfo(link)
-  if slot then set[slot]=item end
+  local variants=idealizedItemVariants(link,class,scale,loc,possible[1],subtype,itemLevel,quality,caps)
+  if not variants or #variants==0 then skipped=skipped+1; if record then record.reason='item data unavailable' end; return end
+  serial=serial+1
+  local physicalID=serial
+  local unique=uniqueInfo(link)
+  -- Enchant choices with the same capped-rating contributions are equivalent
+  -- to the set objective; retain only their highest-score version per item.
+  local capNames={}
+  for key,cap in pairs(caps) do if cap>0 then
+   capNames[#capNames+1]=statNames[key]
+   if key=='spellhit' or key=='rangedhit' then capNames[#capNames+1]=statNames.hit end
+  end end
+  table.sort(capNames)
+  local kept,indexBySignature={},{}
+  for _,item in ipairs(variants) do
+   local parts={}; for _,stat in ipairs(capNames) do parts[#parts+1]=string.format('%.17g',item.stats[stat] or 0) end
+   local signature=table.concat(parts,';'); local index=indexBySignature[signature]
+   if not index then kept[#kept+1]=item; indexBySignature[signature]=#kept
+   elseif item.score>kept[index].score then kept[index]=item end
+  end
+  local equippedChoice
+  for _,item in ipairs(kept) do
+   variantSerial=variantSerial+1
+   item.id=physicalID; item.variantID=variantSerial; item.unique=unique
+   item.loc=loc; item.where=location; item.sourceSlot=slot; item.bag=bag; item.bagSlot=bagSlot
+   if not equippedChoice or item.score>equippedChoice.score then equippedChoice=item end
+   if record then
+    record.candidateID=record.candidateID or item.variantID
+    record.candidateVariants=record.candidateVariants or {}
+    record.candidateVariants[#record.candidateVariants+1]=item.variantID
+   end
+  end
+  if record and equippedChoice then
+   record.score=equippedChoice.score; record.stats=copy(equippedChoice.stats)
+   record.idealEnchant=equippedChoice.idealEnchant; record.idealEnchantStats=copy(equippedChoice.idealEnchantStats)
+   record.idealGems=copy(equippedChoice.idealGems)
+  end
+  if slot then set[slot]=equippedChoice end
   for _,s in ipairs(possible) do
    -- Off-hand weapons only when Dual Wield is actually known. Avoid Titan's Grip.
    local allowed=true
    if s==17 and (loc=='INVTYPE_WEAPON' or loc=='INVTYPE_WEAPONOFFHAND') then
     allowed=IsSpellKnown and IsSpellKnown(674) or false
    end
-   if allowed then candidates[s]=candidates[s] or {}; table.insert(candidates[s],item) end
+   if allowed then
+    candidates[s]=candidates[s] or {}
+    for _,item in ipairs(kept) do candidates[s][#candidates[s]+1]=item end
+   end
   end
  end
  for slot=1,18 do if slots[slot] then local link=GetInventoryItemLink('player',slot); if link then add(link,'equipped',slot) end end end
@@ -396,13 +543,13 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   for slot,list in pairs(candidates) do
    mapping[slot]={}
    for _,item in ipairs(list) do
-    mapping[slot][#mapping[slot]+1]=item.id
-    if not items[item.id] then
-     items[item.id]={id=item.id,link=item.link,score=item.score,stats=copy(item.stats),loc=item.loc,where=item.where,unique=item.unique,sourceSlot=item.sourceSlot,bag=item.bag,bagSlot=item.bagSlot,idealEnchant=item.idealEnchant,enchantProc=item.enchantProc,idealEnchantStats=copy(item.idealEnchantStats),idealGems=copy(item.idealGems)}
+    mapping[slot][#mapping[slot]+1]=item.variantID
+    if not items[item.variantID] then
+     items[item.variantID]={id=item.id,physicalID=item.id,variantID=item.variantID,link=item.link,score=item.score,stats=copy(item.stats),loc=item.loc,where=item.where,unique=item.unique,sourceSlot=item.sourceSlot,bag=item.bag,bagSlot=item.bagSlot,idealEnchant=item.idealEnchant,enchantProc=item.enchantProc,idealEnchantStats=copy(item.idealEnchantStats),idealGems=copy(item.idealGems)}
     end
    end
   end
-  for slot,item in pairs(set) do if item and item.id then equippedIDs[slot]=item.id end end
+  for slot,item in pairs(set) do if item and item.variantID then equippedIDs[slot]=item.variantID end end
   local weights={}; for key,value in pairs(base) do if type(value)=='number' or type(value)=='boolean' then weights[key]=value elseif type(value)=='table' then weights[key]=copy(value) end end
   return {class=class,name=name,weights=weights,caps=copy(caps),priority=profile.priority,normalized=ww_vars.options.tooltip.normalizeWeights and true or false,
           originalScore=original,items=items,candidates=mapping,equipped=equippedIDs,observed=observed,bankOpen=bank and true or false,
@@ -425,7 +572,7 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   table.sort(list,function(a,b)
    if a.score~=b.score then return a.score>b.score end
    if a.link~=b.link then return a.link<b.link end
-   return a.id<b.id
+   return (a.variantID or a.id)<(b.variantID or b.id)
   end)
   if single[slot] then
    local seen,kept={},{}
