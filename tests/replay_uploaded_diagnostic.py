@@ -78,6 +78,7 @@ end})
 dofile('/home/user/WeightsWatcher/ideal_enhancements.lua')
 WeightsWatcher.getGemStats=function() return {} end
 WeightsWatcher.BestIdealEnchant=function() return {name='Captured snapshot (not re-enchanted)',stats={}},0 end
+WeightsWatcher.IdealEnchantChoices=function() return {{name='Captured snapshot (not re-enchanted)',stats={},score=0}} end
 ''')
 
 # Use each saved template independently and compare its old equipped score.
