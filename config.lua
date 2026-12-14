@@ -7,7 +7,7 @@ local function printHelp()
 	print(L["HELP_TEXT_WEIGHTS"])
 	print(L["HELP_TEXT_VERSION"])
 	print(L["HELP_TEXT_HELP"])
-	print("/ww setcompare on|off; /ww caps; /ww cappriority; /ww bestset; /ww sets")
+	print("/ww setcompare on|off; /ww caps; /ww cappriority; /ww bestset; /ww sets; /ww diagnose")
 	print(L["HELP_TEXT_BUGS"])
 end
 
