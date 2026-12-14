@@ -9,6 +9,27 @@ local armorRank = { Cloth=1, Leather=2, Mail=3, Plate=4 }
 local shieldClasses = { WARRIOR=true, PALADIN=true, SHAMAN=true }
 local relicClass = { Idol='DRUID', Libram='PALADIN', Totem='SHAMAN', Sigil='DEATHKNIGHT' }
 local weaponSkills = { ['One-Handed Axes']='Axes', ['Two-Handed Axes']='Two-Handed Axes', ['One-Handed Maces']='Maces', ['Two-Handed Maces']='Two-Handed Maces', ['One-Handed Swords']='Swords', ['Two-Handed Swords']='Two-Handed Swords', Daggers='Daggers', Staves='Staves', Polearms='Polearms', ['Fist Weapons']='Fist Weapons', Bows='Bows', Guns='Guns', Crossbows='Crossbows', Wands='Wands', Thrown='Thrown' }
+-- BankFrame can be replaced or hidden by a bank addon; use banker events.
+local bankerOpen=false
+if CreateFrame then
+ local watcher=CreateFrame('Frame')
+ watcher:RegisterEvent('BANKFRAME_OPENED'); watcher:RegisterEvent('BANKFRAME_CLOSED')
+ watcher:SetScript('OnEvent',function(_,event) bankerOpen=(event=='BANKFRAME_OPENED') end)
+end
+function WeightsWatcher.IsBankAccessible()
+ return bankerOpen or (BankFrame and BankFrame:IsShown()) or false
+end
+-- Some 3.3.5 clients expose main-bank items through inventory slots even
+-- when their container link is unavailable. Never read the bank while closed.
+function WeightsWatcher.GetStoredItemLink(bag,slot)
+ local ok,link=pcall(GetContainerItemLink,bag,slot)
+ if ok and link then return link end
+ if not ok and bag~=(BANK_CONTAINER or -1) then error(link) end
+ if bag==(BANK_CONTAINER or -1) and WeightsWatcher.IsBankAccessible() and BankButtonIDToInvSlotID then
+  local ok,inv=pcall(BankButtonIDToInvSlotID,slot,false)
+  if ok and inv then return GetInventoryItemLink('player',inv) end
+ end
+end
 local function settings()
  if not ww_setOptions then ww_setOptions = {} end
  return ww_setOptions
@@ -232,18 +253,67 @@ function WeightsWatcher.BestSetTooltip(tooltip, link)
  local entry=bestSetLinks and bestSetLinks[itemKey(link)]
  if entry then for _,result in ipairs(entry) do tooltip:AddLine('Recommended set ('..result.scale..'): '..table.concat(result.slots, ', '), 0.3, 1, 0.3) end end
 end
-local function calculateBestSet(class,name,base)
+local function addIdealStats(target, source)
+ for key,value in pairs(source or {}) do if type(value)=='number' then
+  local name=ww_englishStats[key] or key; target[name]=(target[name] or 0)+value
+ end end
+end
+local function bestGemVariant(group,scale)
+ local best,bestScore
+ for _,gem in ipairs(group or {}) do
+  local value=0
+  for key,amount in pairs(gem[3] or {}) do value=value+WeightsWatcher.getWeight(ww_englishStats[key] or key,amount,scale) end
+  if not best or value>bestScore then best,bestScore=gem,value end
+ end
+ return best,bestScore or 0
+end
+local function idealizedItem(link,class,scale,loc,slot,subtype)
+ local baseLink=bare(link); if not baseLink then return nil end
+ local info=ww_bareItemCache[baseLink]
+ local ideal=ww_weightIdealCache[class][scale.name][baseLink]
+ if not info or not ideal then return nil end
+ local stats={}; addIdealStats(stats,info.normalStats)
+ local labels={}
+ for _,group in ipairs(ideal.gemStats or {}) do
+  local gem=bestGemVariant(group,scale)
+  if gem then addIdealStats(stats,gem[3]); labels[#labels+1]=gem[2] end
+ end
+ if ideal.socketBonusActive then addIdealStats(stats,info.socketBonusStat) end
+ -- A belt buckle is a normal, widely available extra socket; Blacksmithing
+ -- adds one each to bracers and gloves. Treat each as an ideal gem socket.
+ local extraSockets=(slot==6 and 1 or 0)
+ if (slot==9 or slot==10) and WeightsWatcher.HasProfession and WeightsWatcher.HasProfession('Blacksmithing') then extraSockets=1 end
+ local extraGem,extraScore
+ if extraSockets>0 and ideal.bestGems and ideal.bestGems.overall then
+  local gemStats=WeightsWatcher.getGemStats({ideal.bestGems.overall})
+  extraGem=gemStats and gemStats[1] and bestGemVariant(gemStats[1],scale)
+  if extraGem then
+   extraScore=ideal.bestGems.overallScore or 0
+   for i=1,extraSockets do addIdealStats(stats,extraGem[3]); labels[#labels+1]=extraGem[2]..(slot==6 and ' (belt buckle)' or ' (Blacksmithing socket)') end
+  end
+ end
+ local enchant,enchantScore
+ if WeightsWatcher.BestIdealEnchant then enchant,enchantScore=WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype) end
+ if enchant then addIdealStats(stats,enchant.stats) end
+ local score=(ideal.score or 0)+(extraSockets>0 and extraGem and (extraScore or 0)*extraSockets or 0)+(enchantScore or 0)
+ return {link=link,score=score,stats=stats,loc=loc,idealEnchant=enchant and enchant.name or 'No stat enchant',
+         enchantProc=enchant and enchant.proc,idealGems=labels,socketBonusActive=ideal.socketBonusActive and true or false}
+end
+local function calculateBestSet(class,name,base,diagnosticOnly)
  local displayName=(class==WeightsWatcher.playerClass and name or class..' / '..name)
- local scale=namedScale(base,name); local profile=WeightsWatcher.SetProfile(class,name); local caps=profile.caps; local set=equipped(class,scale); local candidates={}; local serial=0; local skipped=0; local bagFound=0; local bankFound=0
+ local scale=namedScale(base,name); local savedProfile=WeightsWatcher.SetProfile(class,name); local profile={caps=copy(savedProfile.caps),priority=savedProfile.priority or 0}; local caps=profile.caps; local set={}; local candidates={}; local serial=0; local skipped=0; local bagFound=0; local bankFound=0; local bankSlots=0; local bankBags=0; local uncached=0; local scanErrors=0
+ local observed=diagnosticOnly and {} or nil
  local function add(link,location,slot,bag,bagSlot)
   if not link then return end
   local _,_,_,_,minlevel,itemType,subtype,_,loc=GetItemInfo(link)
-  if not loc then skipped=skipped+1; return end
-  local possible=equipSlots[loc]; if not possible then return end
-  if not slot and itemType=='Weapon' and not weaponSkills[subtype] then skipped=skipped+1; return end
-  if not slot and not canUse(link,loc,subtype,minlevel) then skipped=skipped+1; return end
-  local item=itemData(link,class,scale); if not item then skipped=skipped+1; return end
-  serial=serial+1; item.id=serial; item.loc=loc; item.where=location; item.sourceSlot=slot; item.bag=bag; item.bagSlot=bagSlot; item.unique=uniqueInfo(link)
+  local record
+  if observed then record={link=link,where=location,sourceSlot=slot,bag=bag,bagSlot=bagSlot,itemType=itemType,subtype=subtype,equipLoc=loc,minLevel=minlevel}; observed[#observed+1]=record end
+  if not loc then skipped=skipped+1; if record then record.reason='item info unavailable' end; return end
+  local possible=equipSlots[loc]; if not possible then if record then record.reason='unsupported or non-equipment slot' end; return end
+  if not slot and itemType=='Weapon' and not weaponSkills[subtype] then skipped=skipped+1; if record then record.reason='unknown weapon subtype' end; return end
+  if not slot and not canUse(link,loc,subtype,minlevel) then skipped=skipped+1; if record then record.reason='class, level or item restriction' end; return end
+  local item=idealizedItem(link,class,scale,loc,possible[1],subtype); if not item then skipped=skipped+1; if record then record.reason='item data unavailable' end; return end
+  serial=serial+1; item.id=serial; if record then record.candidateID=serial; record.score=item.score; record.stats=copy(item.stats); record.idealEnchant=item.idealEnchant; record.idealGems=copy(item.idealGems) end; item.loc=loc; item.where=location; item.sourceSlot=slot; item.bag=bag; item.bagSlot=bagSlot; item.unique=uniqueInfo(link)
   if slot then set[slot]=item end
   for _,s in ipairs(possible) do
    -- Off-hand weapons only when Dual Wield is actually known. Avoid Titan's Grip.
@@ -254,30 +324,363 @@ local function calculateBestSet(class,name,base)
    if allowed then candidates[s]=candidates[s] or {}; table.insert(candidates[s],item) end
   end
  end
- for slot in pairs(slots) do local link=GetInventoryItemLink('player',slot); if link then add(link,'equipped',slot) end end
- local bank=BankFrame and BankFrame:IsShown()
- for bag=-1,11 do if (bag>=0 and bag<=4) or (bank and (bag==-1 or bag>=5)) then
-  local ok,count=pcall(GetContainerNumSlots,bag); if ok and count then for s=1,count do local link=GetContainerItemLink(bag,s); if link then if bag==-1 or bag>=5 then bankFound=bankFound+1 else bagFound=bagFound+1 end; add(link,bag==-1 and ('bank slot '..s) or ('bag '..bag..' slot '..s),nil,bag,s) end end end
- end end
- local original=score(set,caps,scale,profile.priority)
- -- Coordinate ascent over singles and ring/trinket/weapon pairs. Bounded search, not a proof of optimality.
- local groups={{1},{2},{3},{5},{6},{7},{8},{9},{10},{11,12},{13,14},{15},{16,17},{18}}
- for pass=1,8 do
-  local changed=false
-  for _,g in ipairs(groups) do
-   local bestScore=score(set,caps,scale,profile.priority); local best=nil
-   local a=candidates[g[1]] or {}; local b=g[2] and (candidates[g[2]] or {}) or {}
-   local function try(t) if valid(t) then local n=score(t,caps,scale,profile.priority); if n>bestScore+0.00001 then bestScore=n; best=t end end end
-   for _,it in ipairs(a) do try(placement(set,it,g[1],it.loc)) end
-   if g[2] then
-    for _,it in ipairs(b) do try(placement(set,it,g[2],it.loc)) end
-    -- Prevent quadratic stalls in very large banks; singles remain fully considered.
-    if #a*#b<=10000 then for _,x in ipairs(a) do for _,y in ipairs(b) do if x.id~=y.id and not (g[1]==16 and x.loc=='INVTYPE_2HWEAPON') then local t=placement(set,x,g[1],x.loc); t=placement(t,y,g[2],y.loc); try(t) end end end else skipped=skipped+1 end
-   end
-   if best then set=best; changed=true end
+ for slot=1,18 do if slots[slot] then local link=GetInventoryItemLink('player',slot); if link then add(link,'equipped',slot) end end end
+ local bank=WeightsWatcher.IsBankAccessible()
+ -- The base bank has 28 slots in 3.3.5a; bags 5 through 11 are the
+ -- seven purchased bank-bag containers. Never depend on bags being open.
+ local function scanBag(bag,isBank)
+  local ok,count=pcall(GetContainerNumSlots,bag)
+  if not ok or type(count)~='number' then
+   scanErrors=scanErrors+1
+   if isBank and bag==(BANK_CONTAINER or -1) then count=28 else return end
   end
-  if not changed then break end
+  if isBank and bag==(BANK_CONTAINER or -1) and count<28 then count=28 end
+  if isBank then bankSlots=bankSlots+count; if bag~=-1 and count>0 then bankBags=bankBags+1 end end
+  for slot=1,count do
+   local got,link=pcall(WeightsWatcher.GetStoredItemLink,bag,slot)
+   if not got then scanErrors=scanErrors+1
+   elseif link then
+    if isBank then bankFound=bankFound+1 else bagFound=bagFound+1 end
+    local place=bag==-1 and ('bank slot '..slot) or (isBank and ('bank bag '..(bag-4)..' slot '..slot) or ('bag '..bag..' slot '..slot))
+    add(link,place,nil,bag,slot)
+   elseif GetContainerItemID then
+    local success,id=pcall(GetContainerItemID,bag,slot)
+    if success and id then uncached=uncached+1; if GetItemInfo then GetItemInfo(id) end end
+   end
+  end
  end
+ for bag=0,4 do scanBag(bag,false) end
+ if bank then
+  scanBag(BANK_CONTAINER or -1,true)
+  for bag=5,11 do scanBag(bag,true) end
+ end
+ local original=score(set,caps,scale,profile.priority)
+ if diagnosticOnly then
+  local mapping,items,equippedIDs={},{},{}
+  for slot,list in pairs(candidates) do
+   mapping[slot]={}
+   for _,item in ipairs(list) do
+    mapping[slot][#mapping[slot]+1]=item.id
+    if not items[item.id] then
+     items[item.id]={id=item.id,link=item.link,score=item.score,stats=copy(item.stats),loc=item.loc,where=item.where,unique=item.unique,sourceSlot=item.sourceSlot,bag=item.bag,bagSlot=item.bagSlot,idealEnchant=item.idealEnchant,enchantProc=item.enchantProc,idealGems=copy(item.idealGems)}
+    end
+   end
+  end
+  for slot,item in pairs(set) do if item and item.id then equippedIDs[slot]=item.id end end
+  local weights={}; for key,value in pairs(base) do if type(value)=='number' or type(value)=='boolean' then weights[key]=value elseif type(value)=='table' then weights[key]=copy(value) end end
+  return {class=class,name=name,weights=weights,caps=copy(caps),priority=profile.priority,normalized=ww_vars.options.tooltip.normalizeWeights and true or false,
+          originalScore=original,items=items,candidates=mapping,equipped=equippedIDs,observed=observed,bankOpen=bank and true or false,
+          bagCount=bagFound,bankCount=bankFound,bankSlots=bankSlots,bankBags=bankBags,skipped=skipped,uncached=uncached,scanErrors=scanErrors}
+ end
+ -- A candidate for a single, non-unique slot can safely replace another
+ -- if all enabled cap contributions are identical and its raw score is higher.
+ -- Never apply this across rings, trinkets, weapons or unique items.
+ local order={1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18}
+ local single={ [1]=true,[2]=true,[3]=true,[5]=true,[6]=true,[7]=true,[8]=true,[9]=true,[10]=true,[15]=true,[18]=true }
+ local relevant={}
+ for key,cap in pairs(caps) do if cap>0 then
+  relevant[statNames[key]]=true
+  if key=='spellhit' or key=='rangedhit' then relevant[statNames.hit]=true end
+ end end
+ local names={}; for name in pairs(relevant) do names[#names+1]=name end; table.sort(names)
+ local removed=0
+ for _,slot in ipairs(order) do
+  local list=candidates[slot] or {}; candidates[slot]=list
+  table.sort(list,function(a,b)
+   if a.score~=b.score then return a.score>b.score end
+   if a.link~=b.link then return a.link<b.link end
+   return a.id<b.id
+  end)
+  if single[slot] then
+   local seen,kept={},{}
+   for _,item in ipairs(list) do
+    if item.unique then kept[#kept+1]=item else
+     local signature={}; for _,name in ipairs(names) do signature[#signature+1]=string.format('%.17g',item.stats[name] or 0) end
+     local key=table.concat(signature,';')
+     if not seen[key] then seen[key]=true; kept[#kept+1]=item else removed=removed+1 end
+    end
+   end
+   candidates[slot]=kept
+  end
+ end
+ -- Raw-score maxima are an upper bound. Tighten it using rating excess
+ -- already unavoidable and targets that remaining items cannot reach.
+ local suffix={[#order+1]=0}; local maxRemaining={}; local enabled={}
+ local norm=1
+ if ww_vars.options.tooltip.normalizeWeights then
+  norm=0; for _,v in pairs(scale) do if type(v)=='number' then norm=norm+math.abs(v) end end
+  if norm==0 then norm=1 end
+ end
+ -- Stronger dominance: bound the largest possible loss from changing capped
+ -- ratings. Only remove an item when higher raw score exceeds that bound.
+ -- Keep two independent dominators for interchangeable ring/trinket slots.
+ local dpInputMode=true; local dpDims,dpProduct=0,1
+ for key,cap in pairs(caps) do if cap>0 then
+  dpDims=dpDims+1; dpProduct=dpProduct*(cap+1)
+  if key=='spellhit' or key=='rangedhit' or cap~=math.floor(cap) or cap>500 or (scale[statNames[key]] or 0)<0 or dpProduct>30000 then dpInputMode=false end
+  for _,slot in ipairs(order) do for _,item in ipairs(candidates[slot]) do
+   local v=item.stats[statNames[key]] or 0
+   if v<0 or v~=math.floor(v) then dpInputMode=false end
+  end end
+ end end
+ if dpDims==0 then dpInputMode=false end
+ local function dominates(a,b)
+  if a.unique or b.unique then return false end
+  local loss=0
+  for key,cap in pairs(caps) do if cap>0 then
+   local x=(a.stats[statNames[key]] or 0)-(b.stats[statNames[key]] or 0)
+   local w=math.max(0,scale[statNames[key]] or 0)
+   if key=='spellhit' or key=='rangedhit' then
+    local h=(a.stats[statNames.hit] or 0)-(b.stats[statNames.hit] or 0)
+    local hw=math.max(0,scale[statNames.hit] or 0)
+    -- Mixed weights make the effective penalty weight depend on the set.
+    if hw~=w then if x~=0 or h~=0 then return false end
+    else x=x+h end
+   end
+   loss=loss+math.abs(x)*w*math.max(1,profile.priority or 0)/norm
+  end end
+  return a.score-b.score>loss+0.0000001
+ end
+ if not dpInputMode then
+ for _,slot in ipairs(order) do
+  if single[slot] or slot==11 or slot==13 then
+   local list=candidates[slot]; local kept={}; local needed=single[slot] and 1 or 2
+   for i,b in ipairs(list) do
+    local count=0
+    for j=1,i-1 do if dominates(list[j],b) then count=count+1; if count>=needed then break end end end
+    if count>=needed then removed=removed+1 else kept[#kept+1]=b end
+   end
+   candidates[slot]=kept
+   if slot==11 or slot==13 then candidates[slot+1]=kept end
+  end
+ end
+ end
+ for key,cap in pairs(caps) do if cap>0 then
+  local safe=true; local weight=math.max(0,scale[statNames[key]] or 0)
+  if key=='spellhit' or key=='rangedhit' then weight=math.min(weight,math.max(0,scale[statNames.hit] or 0)) end
+  for _,slot in ipairs(order) do for _,item in ipairs(candidates[slot]) do
+   if (item.stats[statNames[key]] or 0)<0 or ((key=='spellhit' or key=='rangedhit') and (item.stats[statNames.hit] or 0)<0) then safe=false end
+  end end
+  if safe and weight>0 then enabled[key]=weight/norm; maxRemaining[key]={[#order+1]=0} end
+ end end
+ local function contribution(item,key)
+  local n=item.stats[statNames[key]] or 0
+  if key=='spellhit' or key=='rangedhit' then n=n+(item.stats[statNames.hit] or 0) end
+  return n
+ end
+ for i=#order,1,-1 do
+  local list=candidates[order[i]]
+  suffix[i]=suffix[i+1]+math.max(0,(list[1] and list[1].score or 0))
+  for key in pairs(enabled) do
+   local max=0; for _,item in ipairs(list) do max=math.max(max,contribution(item,key)) end
+   maxRemaining[key][i]=maxRemaining[key][i+1]+max
+  end
+ end
+
+ -- Lagrangian cap bounds: either side of a capped-stat penalty is an
+ -- upper bound on the penalty curve. For each combination of sides, take
+ -- the best adjusted score per remaining slot. This avoids imagining that
+ -- every high-hit item keeps its full value after the cap has been reached.
+ local dualKeys={}
+ for key in pairs(enabled) do
+  local sameWeight=true
+  if key=='spellhit' or key=='rangedhit' then
+   sameWeight=math.max(0,scale[statNames[key]] or 0)==math.max(0,scale[statNames.hit] or 0)
+  end
+  if sameWeight then dualKeys[#dualKeys+1]=key end
+ end
+ table.sort(dualKeys)
+ -- Sample intermediate slopes too. Each one gives a mathematically safe
+ -- upper bound, often much tighter for a finite pool of hit-rating items.
+ while #dualKeys>3 do table.remove(dualKeys) end
+ local steps=(#dualKeys<=1 and 9) or (#dualKeys==2 and 5) or 3
+ local duals={}
+ local function makeDual(slopes)
+  local d={slopes=copy(slopes),constant=0,suffix={[#order+1]=0}}
+  for key,slope in pairs(d.slopes) do d.constant=d.constant-slope*caps[key] end
+  for i=#order,1,-1 do
+   local bestAdjusted=0
+   for _,item in ipairs(candidates[order[i]]) do
+    local n=item.score
+    for key,slope in pairs(d.slopes) do n=n+slope*contribution(item,key) end
+    bestAdjusted=math.max(bestAdjusted,n)
+   end
+   d.suffix[i]=d.suffix[i+1]+bestAdjusted
+  end
+  duals[#duals+1]=d
+ end
+ local function buildDual(index,slopes)
+  if index>#dualKeys then makeDual(slopes); return end
+  local key=dualKeys[index]; local w=enabled[key]
+  for i=0,steps-1 do
+   slopes[key]=-w+(w+w*(profile.priority or 0))*i/(steps-1)
+   buildDual(index+1,slopes)
+  end
+  slopes[key]=nil
+ end
+ buildDual(1,{})
+
+ local best,bestScore=nil,-math.huge
+ local nodes=0
+ -- Exact capped-rating DP for common independent cap dimensions. Instead of
+ -- traversing every gear combination, retain only the best base score at each
+ -- attainable capped-rating vector. Ring/trinket and weapon-slot constraints
+ -- are resolved inside their group before the DP. Unsupported interactions
+ -- safely fall back to the complete branch-and-bound search below.
+ local function solveCappedDP()
+  local keys,product={},1
+  for key,cap in pairs(caps) do if cap>0 then
+   if key=='spellhit' or key=='rangedhit' then return false end
+   local w=scale[statNames[key]] or 0
+   if w<0 or cap~=math.floor(cap) or cap>500 then return false end
+   keys[#keys+1]=key; product=product*(cap+1)
+   if product>30000 then return false end
+  end end
+  if #keys==0 then return false end
+  table.sort(keys)
+  local capStats,coeff={},{}
+  for i,key in ipairs(keys) do
+   capStats[i]=caps[key]; coeff[i]=math.max(0,scale[statNames[key]] or 0)/norm
+  end
+  local groups={}
+  local function singleGroup(slot)
+   local opts={{items={},base=0,ratings={}}}
+   for _,item in ipairs(candidates[slot] or {}) do
+    local opt={items={[slot]=item},base=item.score,ratings={}}
+    for j,key in ipairs(keys) do
+     local amount=item.stats[statNames[key]] or 0
+     if amount<0 or amount~=math.floor(amount) then return false end
+     opt.base=opt.base-coeff[j]*amount; opt.ratings[j]=amount
+    end
+    opts[#opts+1]=opt
+   end
+   groups[#groups+1]={opts=opts,slot=slot}
+   return true
+  end
+  local simple={1,2,3,5,6,7,8,9,10,15,18}
+  for _,slot in ipairs(simple) do if not singleGroup(slot) then return false end end
+  local function linkItemID(item) return tonumber(item.link:match('item:(%d+)')) end
+  local function pairGroup(firstSlot,label)
+   local pool=candidates[firstSlot] or {}; local opts={{items={},base=0,ratings={}}}
+   local function addPair(a,b)
+    local opt={items={},base=0,ratings={}}
+    if a then opt.items[firstSlot]=a; opt.base=opt.base+a.score end
+    if b then opt.items[firstSlot+1]=b; opt.base=opt.base+b.score end
+    for j,key in ipairs(keys) do
+     local amount=((a and a.stats[statNames[key]]) or 0)+((b and b.stats[statNames[key]]) or 0)
+     if amount<0 or amount~=math.floor(amount) then return false end
+     opt.base=opt.base-coeff[j]*amount; opt.ratings[j]=amount
+    end
+    opts[#opts+1]=opt; return true
+   end
+   if not addPair(pool[1],nil) then return false end
+   for i=2,#pool do if not addPair(pool[i],nil) then return false end end
+   for i=1,#pool do for j=i+1,#pool do
+    local a,b=pool[i],pool[j]
+    if a.id~=b.id and not(a.unique and b.unique and linkItemID(a)==linkItemID(b)) then
+     if not addPair(a,b) then return false end
+    end
+   end end
+   groups[#groups+1]={opts=opts,label=label}; return true
+  end
+  if not pairGroup(11,'rings') or not pairGroup(13,'trinkets') then return false end
+  local weapons={{items={},base=0,ratings={}}}
+  local mains,offs=candidates[16] or {},candidates[17] or {}
+  local function addWeapons(a,b)
+   local opt={items={},base=0,ratings={}}
+   if a then opt.items[16]=a; opt.base=opt.base+a.score end
+   if b then opt.items[17]=b; opt.base=opt.base+b.score end
+   for j,key in ipairs(keys) do
+    local amount=((a and a.stats[statNames[key]]) or 0)+((b and b.stats[statNames[key]]) or 0)
+    if amount<0 or amount~=math.floor(amount) then return false end
+    opt.base=opt.base-coeff[j]*amount; opt.ratings[j]=amount
+   end
+   weapons[#weapons+1]=opt; return true
+  end
+  for _,a in ipairs(mains) do if not addWeapons(a,nil) then return false end end
+  for _,b in ipairs(offs) do if not addWeapons(nil,b) then return false end end
+  for _,a in ipairs(mains) do for _,b in ipairs(offs) do
+   local legal=a.id~=b.id and a.loc~='INVTYPE_2HWEAPON'
+   if a.unique and b.unique and linkItemID(a)==linkItemID(b) then legal=false end
+   if legal and not addWeapons(a,b) then return false end
+  end end
+  groups[#groups+1]={opts=weapons,label='weapons'}
+  -- A unique-equip item shared by two independent groups needs a cross-group
+  -- constraint; use the general exact search rather than approximating it.
+  local uniqueGroup={}
+  for gi,g in ipairs(groups) do for _,opt in ipairs(g.opts) do for _,item in pairs(opt.items) do
+   if item.unique then local id=linkItemID(item); if uniqueGroup[id] and uniqueGroup[id]~=gi then return false end; uniqueGroup[id]=gi end
+  end end end
+  local states={}; local zero={}; for i=1,#keys do zero[i]=0 end
+  local function stateKey(v) local a={}; for i=1,#v do a[i]=tostring(v[i]) end; return table.concat(a,':') end
+  states[stateKey(zero)]={ratings=zero,base=0,set={}}
+  for _,group in ipairs(groups) do
+   local nextStates={}
+   for _,state in pairs(states) do for _,opt in ipairs(group.opts) do
+    nodes=nodes+1; if nodes%3000==0 then coroutine.yield(nodes) end
+    local ratings={}; for i=1,#keys do ratings[i]=math.min(capStats[i],state.ratings[i]+(opt.ratings[i] or 0)) end
+    local k=stateKey(ratings); local base=state.base+opt.base; local old=nextStates[k]
+    if not old or base>old.base then
+     local newSet=copy(state.set); for slot,item in pairs(opt.items) do newSet[slot]=item end
+     nextStates[k]={ratings=ratings,base=base,set=newSet}
+    end
+   end end
+   states=nextStates
+  end
+  for _,state in pairs(states) do
+   local value=state.base
+   for i=1,#keys do value=value+coeff[i]*state.ratings[i]-coeff[i]*(profile.priority or 0)*(capStats[i]-state.ratings[i]) end
+   if value>bestScore then bestScore=value; best=state.set end
+  end
+  return true
+ end
+ local dpSuccess=solveCappedDP()
+ local partial,used,unique={}, {}, {}
+ local currentRating={}
+ local function search(index,raw)
+  nodes=nodes+1
+  if nodes%3000==0 then coroutine.yield(nodes) end
+  local bound=raw+suffix[index]
+  for key,weight in pairs(enabled) do
+   local now=currentRating[key] or 0; local cap=caps[key]
+   bound=bound-(math.max(0,now-cap)+math.max(0,cap-now-maxRemaining[key][index])*(profile.priority or 0))*weight
+  end
+  for _,d in ipairs(duals) do
+   local upper=raw+d.constant+d.suffix[index]
+   for key,slope in pairs(d.slopes) do upper=upper+slope*(currentRating[key] or 0) end
+   bound=math.min(bound,upper)
+  end
+  -- We only need one optimal set, not every set with the same score.
+  -- Equal upper bounds cannot improve the best result already found.
+  if best and bound<=bestScore then return end
+  if index>#order then
+   local value=score(partial,caps,scale,profile.priority)
+   if value>bestScore then bestScore=value; best=copy(partial) end
+   return
+  end
+  local slot=order[index]
+  for _,item in ipairs(candidates[slot]) do
+   local id=item.link:match('item:(%d+)')
+   local legal=not used[item.id] and not (item.unique and unique[id])
+   if slot==17 and partial[16] and partial[16].loc=='INVTYPE_2HWEAPON' then legal=false end
+   -- Interchangeable ring and trinket slots have identical scores; only
+   -- enumerate one ordering of a pair (and put a lone item in the first).
+   if slot==12 or slot==14 then local first=partial[slot-1]; if not first or item.id<=first.id then legal=false end end
+   if legal then
+    partial[slot]=item; used[item.id]=true
+    if item.unique then unique[id]=true end
+    for key in pairs(enabled) do currentRating[key]=(currentRating[key] or 0)+contribution(item,key) end
+    search(index+1,raw+item.score)
+    for key in pairs(enabled) do currentRating[key]=currentRating[key]-contribution(item,key) end
+    if item.unique then unique[id]=nil end
+    used[item.id]=nil; partial[slot]=nil
+   end
+  end
+  search(index+1,raw) -- empty slot is a valid candidate
+ end
+ if not dpSuccess then search(1,0) end
+ set=best or {}
+
  local final,totals=score(set,caps,scale,profile.priority)
  for slot=1,18 do
   local item=set[slot]
@@ -296,30 +699,69 @@ local function calculateBestSet(class,name,base)
  local rows={}
  for i=1,18 do if slots[i] then
   local item=set[i]
-  rows[#rows+1]={slot=slots[i],targetSlot=i,link=item and item.link,where=item and item.where,sourceSlot=item and item.sourceSlot,bag=item and item.bag,bagSlot=item and item.bagSlot}
+  rows[#rows+1]={slot=slots[i],targetSlot=i,link=item and item.link,where=item and item.where,sourceSlot=item and item.sourceSlot,bag=item and item.bag,bagSlot=item and item.bagSlot,idealEnchant=item and item.idealEnchant,enchantProc=item and item.enchantProc,idealGems=item and copy(item.idealGems or {})}
  end end
  return {class=class,name=name,displayName=displayName,delta=final-original,items=rows,
          bankOpen=bank and true or false,bagCount=bagFound,bankCount=bankFound,
-         skipped=skipped,caps=copy(caps),totals=totals}
+         skipped=skipped,uncached=uncached,scanErrors=scanErrors,bankSlots=bankSlots,bankBags=bankBags,caps=copy(caps),totals=totals,nodes=nodes,dominated=removed,optimal=true}
 
 end
 -- Run every checked template, not merely the template currently selected for editing.
+function WeightsWatcher.CancelBestSetSearch(reason)
+ bestSetLinks={}; WeightsWatcher.bestSetResults={}; WeightsWatcher.searchStatus=reason or 'Search cancelled. Recalculate.'
+end
 function WeightsWatcher.BestSet()
- bestSetLinks={}
- local results={}
+ local templates={}
  for _,class in ipairs(ww_charVars.activeWeights or {}) do
-  local names=ww_charVars.activeWeights[class] or {}
-  for _,name in ipairs(names) do
+  for _,name in ipairs(ww_charVars.activeWeights[class] or {}) do
    local base=ww_vars.weightsList[class] and ww_vars.weightsList[class][name]
-   if base then results[#results+1]=calculateBestSet(class,name,base) end
+   if base then templates[#templates+1]={class=class,name=name,base=base} end
   end
  end
- WeightsWatcher.bestSetResults=results
+ if #templates==0 then WeightsWatcher.bestSetResults={}; WeightsWatcher.searchStatus='No active weight templates. Enable one in Weights.'; if WeightsWatcher.ShowBestSetResults then WeightsWatcher.ShowBestSetResults() end; return end
+ bestSetLinks={}; WeightsWatcher.bestSetResults={}; WeightsWatcher.searchStatus='Searching complete sets…'
+ local job=coroutine.create(function()
+  for i,t in ipairs(templates) do
+   WeightsWatcher.searchLabel='Searching '..t.name..' ('..i..'/'..#templates..')'
+   WeightsWatcher.searchStatus=WeightsWatcher.searchLabel..': scanning items...'
+   local result=calculateBestSet(t.class,t.name,t.base)
+   WeightsWatcher.bestSetResults[#WeightsWatcher.bestSetResults+1]=result
+  end
+  WeightsWatcher.searchStatus=nil; WeightsWatcher.searchLabel=nil
+ end)
+ local function step()
+  local ok,nodes=coroutine.resume(job)
+  if not ok then WeightsWatcher.searchStatus='Search failed: '..tostring(nodes); return true end
+  if coroutine.status(job)=='dead' then return true end
+  WeightsWatcher.searchStatus=(WeightsWatcher.searchLabel or 'Searching')..': '..tostring(nodes or 0)..' search steps checked'
+  return false,nodes
+ end
+ if WeightsWatcher.ScheduleBestSetSearch then
+  WeightsWatcher.ScheduleBestSetSearch(step)
+ else
+  local done=false; while not done do done=step() end
+ end
  if WeightsWatcher.ShowBestSetResults then WeightsWatcher.ShowBestSetResults() end
- if #results==0 then output('Enable at least one weight template first.') end
+end
+
+function WeightsWatcher.CaptureSearchDiagnostic()
+ local report={formatVersion=1,characterClass=WeightsWatcher.playerClass,level=UnitLevel('player'),professions=WeightsWatcher.GetProfessionFlags and WeightsWatcher.GetProfessionFlags() or {},searchStatus=WeightsWatcher.searchStatus,templates={}}
+ if GetBuildInfo then local version,build,date,interface=GetBuildInfo(); report.client={version=version,build=build,interface=interface} end
+ if GetLocale then report.locale=GetLocale() end
+ for _,class in ipairs(ww_charVars.activeWeights or {}) do
+  for _,name in ipairs(ww_charVars.activeWeights[class] or {}) do
+   local scale=ww_vars.weightsList[class] and ww_vars.weightsList[class][name]
+   if scale then report.templates[#report.templates+1]=calculateBestSet(class,name,scale,true) end
+  end
+ end
+ if #report.templates==0 then output('No active weight templates; enable one before capturing.'); return end
+ settings().diagnostic=report
+ output('Diagnostic captured for '..#report.templates..' templates. Type /reload to save it.')
+ output('Upload this character’s WTF/Account/<account>/<realm>/<character>/SavedVariables/WeightsWatcher.lua file.')
 end
 function WeightsWatcher.SetCommand(msg)
  local cmd,arg,value=msg:match('^(%S+)%s*(%S*)%s*(%S*)')
+ if cmd=='diagnose' then WeightsWatcher.CaptureSearchDiagnostic(); return true end
  if cmd=='bestset' then WeightsWatcher.BestSet(); return true end
  if cmd=='sets' then if WeightsWatcher.ShowBestSetResults then WeightsWatcher.ShowBestSetResults() end; return true end
  if cmd=='setcompare' then if arg=='on' then settings().enabled=true elseif arg=='off' then settings().enabled=false end; output('Tooltip set comparison '..(settings().enabled and 'on' or 'off')..'. Use /ww setcompare on|off'); return true end

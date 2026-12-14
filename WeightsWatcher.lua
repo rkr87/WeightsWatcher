@@ -124,10 +124,9 @@ ww_weightIdealCacheWeightMetatable = {
 		end
 
 		local itemStats = ww_bareItemCache[key]
+		local socketBonusActive = true
 		local socketBonusWeight = WeightsWatcher.calculateWeight({normalStats = {}, socketBonusStat = itemStats.socketBonusStat}, {socketBonusActive = socketBonusActive, gemStats = {}}, tbl.weight)
 		local breakSocketColors = ww_vars.options.gems.breakSocketColors or (not ww_vars.options.gems.neverBreakSocketColors and socketBonusWeight <= 0)
-
-		local socketBonusActive = true
 		local bestGems, bestGemsIgnoreSocket = {}, {}
 		local gemScore, gemScoreIgnoreSocket = socketBonusWeight, 0
 		for _, color in pairs(itemStats.sockets) do
@@ -150,6 +149,8 @@ ww_weightIdealCacheWeightMetatable = {
 
 		tbl[key] = {
 			gemStats = gemStats,
+			socketBonusActive = socketBonusActive,
+			bestGems = tbl.bestGems,
 			score = WeightsWatcher.calculateWeight(itemStats, {socketBonusActive = socketBonusActive, gemStats = gemStats}, tbl.weight),
 		}
 		return tbl[key]
@@ -853,7 +854,7 @@ function WeightsWatcher.bestGemForSocket(socketColor, weightScale, qualityLimit)
 					for quality = qualityLimit, 1, -1 do
 						if gems[quality] then
 							for gemId, gemStats in pairs(gems[quality]) do
-								if WeightsWatcher.matchesSocket(gemStats[1], socketColor) then
+								if (gemType ~= "Jewelcrafter-Only" or not WeightsWatcher.HasProfession or WeightsWatcher.HasProfession("Jewelcrafting")) and WeightsWatcher.matchesSocket(gemStats[1], socketColor) then
 									weight = WeightsWatcher.calculateWeight({normalStats = {}}, {gemStats = {{gemStats}}}, weightScale)
 									if #(bestGem) == 0 or weight > bestWeight then
 										bestGem = {gemId}

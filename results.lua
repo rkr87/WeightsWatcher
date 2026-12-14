@@ -16,7 +16,7 @@ local capText=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); ca
 local selected=1
 local slotRows={}
 local refresh
-local bankOpen = BankFrame and BankFrame:IsShown() or false
+local bankOpen = WeightsWatcher.IsBankAccessible()
 local status=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); status:SetPoint('BOTTOMLEFT',28,30); status:SetWidth(425); status:SetJustifyH('LEFT'); status:SetTextColor(1,0.65,0.2)
 for i=1,17 do
  local row=CreateFrame('Button',nil,frame); row:SetWidth(594); row:SetHeight(21); row:SetPoint('TOPLEFT',28,-125-(i-1)*21)
@@ -35,7 +35,7 @@ for i=1,17 do
   if item.bag and (item.bag==-1 or item.bag>=5) and not bankOpen then status:SetText('Open the bank first.'); return end
   local current
   if item.sourceSlot then current=GetInventoryItemLink('player',item.sourceSlot)
-  elseif item.bag~=nil and item.bagSlot then current=GetContainerItemLink(item.bag,item.bagSlot) end
+  elseif item.bag~=nil and item.bagSlot then current=WeightsWatcher.GetStoredItemLink(item.bag,item.bagSlot) end
   if current~=item.link then status:SetText('Item moved or changed; recalculate the set.'); refresh(); return end
   if item.sourceSlot then PickupInventoryItem(item.sourceSlot) else PickupContainerItem(item.bag,item.bagSlot) end
   if not CursorHasItem() then status:SetText('Could not pick up item; check its requirements.'); return end
@@ -54,22 +54,35 @@ for i=1,17 do
   GameTooltip:AddLine('Items can move after a swap. Recalculate if a location is stale.',1,1,1,true); GameTooltip:Show()
  end)
  equip:SetScript('OnLeave',function() GameTooltip:Hide() end)
- row:SetScript('OnEnter',function(self) if self.link then GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetHyperlink(self.link); GameTooltip:Show() end end)
+ row:SetScript('OnEnter',function(self)
+  if self.link then
+   GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetHyperlink(self.link)
+   if self.item then
+    GameTooltip:AddLine('Idealized set build',0.3,1,0.3)
+    GameTooltip:AddLine('Recommended enchant: '..(self.item.idealEnchant or 'none'),1,1,1,true)
+    if self.item.enchantProc then GameTooltip:AddLine('Proc estimate: '..self.item.enchantProc,0.8,0.8,0.8,true) end
+    if self.item.idealGems and #self.item.idealGems>0 then GameTooltip:AddLine('Recommended gems: '..table.concat(self.item.idealGems,', '),1,1,1,true) end
+   end
+   GameTooltip:Show()
+  end
+ end)
  row:SetScript('OnLeave',function() GameTooltip:Hide() end)
  row:SetScript('OnClick',function(self) if self.link and IsShiftKeyDown() and ChatEdit_InsertLink then ChatEdit_InsertLink(self.link) end end)
  slotRows[i]=row
 end
-local note=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); note:SetPoint('BOTTOMLEFT',28,47); note:SetWidth(590); note:SetJustifyH('LEFT'); note:SetText('Heuristic only. Verify requirements, unique groups, gems and set bonuses. Hover items for details. Equip outside combat; recalculate after moving gear.')
-local recalc=CreateFrame('Button',nil,frame,'UIPanelButtonTemplate'); recalc:SetWidth(120); recalc:SetHeight(22); recalc:SetPoint('BOTTOM',0,15); recalc:SetText('Recalculate'); recalc:SetScript('OnClick',function() WeightsWatcher.BestSet() end)
+local note=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); note:SetPoint('BOTTOMLEFT',28,47); note:SetWidth(590); note:SetJustifyH('LEFT'); note:SetText('Scores assume ideal gems and weight-selected enchants, independent of what is currently installed. Hover an item to see the suggested build; proc enchants use estimates.')
+local recalc=CreateFrame('Button',nil,frame,'UIPanelButtonTemplate'); recalc:SetWidth(120); recalc:SetHeight(22); recalc:SetPoint('BOTTOMRIGHT',-145,15); recalc:SetText('Recalculate'); recalc:SetScript('OnClick',function() WeightsWatcher.BestSet() end)
+local cancel=CreateFrame('Button',nil,frame,'UIPanelButtonTemplate'); cancel:SetWidth(110); cancel:SetHeight(22); cancel:SetPoint('BOTTOMRIGHT',-28,15); cancel:SetText('Cancel search')
 refresh=function()
  local results=WeightsWatcher.bestSetResults or {}; local result=results[selected]
  if not result then
-  UIDropDownMenu_SetText(dropdown,'No calculated sets'); summary:SetText(''); scan:SetText('No results yet. Click Recalculate to scan your gear.'); capText:SetText('')
+  UIDropDownMenu_SetText(dropdown,'No calculated sets'); summary:SetText(WeightsWatcher.searchRunning and 'SEARCH IN PROGRESS' or ''); scan:SetText(WeightsWatcher.searchStatus or 'No results yet. Click Recalculate to start.'); capText:SetText('')
   for _,row in ipairs(slotRows) do row:Hide() end; return
  end
  UIDropDownMenu_SetText(dropdown,result.displayName)
- summary:SetText(string.format('Estimated change: %+.2f',result.delta))
- scan:SetText('Scanned '..result.bagCount..' bag items'..(result.bankOpen and (' and '..result.bankCount..' bank items.') or '; bank closed (open it and recalculate).')..(result.skipped>0 and (' Skipped: '..result.skipped..'.') or ''))
+ summary:SetText(WeightsWatcher.searchRunning and 'SEARCH IN PROGRESS' or (WeightsWatcher.searchStatus and 'SEARCH STOPPED' or string.format('Search complete: %+.2f',result.delta)))
+ scan:SetText('Scanned '..result.bagCount..' bag items'..(result.bankOpen and ('; bank: '..result.bankCount..' items in '..(result.bankSlots or 0)..' slots ('..(result.bankBags or 0)..' bank bags).') or '; bank closed (open it and recalculate).')..(result.skipped>0 and (' Skipped: '..result.skipped..'.') or '')..((result.uncached or 0)>0 and (' Uncached: '..result.uncached..'; retry.') or '')..((result.scanErrors or 0)>0 and (' Read errors: '..result.scanErrors..'.') or '')..((result.dominated or 0)>0 and (' Ruled out: '..result.dominated..'.') or ''))
+ if WeightsWatcher.searchStatus then scan:SetText(WeightsWatcher.searchStatus..' (completed templates shown)') end
  local parts={}; for key,cap in pairs(result.caps) do if cap>0 then parts[#parts+1]=string.format('%s %.0f/%.0f',key,result.totals[key] or 0,cap) end end
  table.sort(parts); capText:SetText(#parts>0 and ('Targets: '..table.concat(parts,'   /   ')) or 'No rating targets enabled for this template.')
  for i,row in ipairs(slotRows) do
@@ -82,7 +95,7 @@ refresh=function()
    local available=false
    if item.link and accessible then
     if item.sourceSlot then available=GetInventoryItemLink('player',item.sourceSlot)==item.link
-    elseif item.bag~=nil and item.bagSlot then available=GetContainerItemLink(item.bag,item.bagSlot)==item.link end
+    elseif item.bag~=nil and item.bagSlot then available=WeightsWatcher.GetStoredItemLink(item.bag,item.bagSlot)==item.link end
    end
    if item.link and item.targetSlot and not already and accessible and available and not InCombatLockdown() then row.equip:Enable() else row.equip:Disable() end
    row.equip:SetText(already and 'Equipped' or 'Equip')
@@ -97,14 +110,33 @@ UIDropDownMenu_Initialize(dropdown,function(self,level)
   UIDropDownMenu_AddButton(info,level)
  end
 end)
+local searchStep
+local runner=CreateFrame('Frame')
+function WeightsWatcher.ScheduleBestSetSearch(step)
+ searchStep=step; WeightsWatcher.searchRunning=true; cancel:Enable()
+ runner:SetScript('OnUpdate',function()
+  if not searchStep then return end
+  local done=searchStep()
+  if done then searchStep=nil; WeightsWatcher.searchRunning=false; cancel:Disable(); runner:SetScript('OnUpdate',nil) end
+  if frame:IsShown() then refresh() end
+ end)
+end
+cancel:Disable()
+cancel:SetScript('OnClick',function()
+ if searchStep then searchStep=nil; WeightsWatcher.searchRunning=false; runner:SetScript('OnUpdate',nil); WeightsWatcher.CancelBestSetSearch('Search cancelled. Click Recalculate to start again.'); cancel:Disable(); refresh() end
+end)
 frame:RegisterEvent('BANKFRAME_OPENED'); frame:RegisterEvent('BANKFRAME_CLOSED')
 frame:RegisterEvent('PLAYER_REGEN_DISABLED'); frame:RegisterEvent('PLAYER_REGEN_ENABLED')
 frame:RegisterEvent('PLAYER_EQUIPMENT_CHANGED'); frame:RegisterEvent('BAG_UPDATE')
 frame:SetScript('OnEvent',function(self,event)
  if event=='BANKFRAME_OPENED' then bankOpen=true elseif event=='BANKFRAME_CLOSED' then bankOpen=false end
+ if searchStep and (event=='BANKFRAME_OPENED' or event=='BANKFRAME_CLOSED' or event=='PLAYER_EQUIPMENT_CHANGED' or event=='BAG_UPDATE') then
+  searchStep=nil; WeightsWatcher.searchRunning=false; cancel:Disable(); runner:SetScript('OnUpdate',nil); WeightsWatcher.CancelBestSetSearch('Search stopped: inventory or bank changed. Click Recalculate.')
+ end
  if self:IsShown() then refresh() end
 end)
 function WeightsWatcher.ShowBestSetResults()
+ bankOpen=WeightsWatcher.IsBankAccessible()
  local results=WeightsWatcher.bestSetResults or {}; if selected>#results then selected=1 end
  refresh(); frame:Show()
 end

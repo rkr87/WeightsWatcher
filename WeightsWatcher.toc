@@ -27,7 +27,7 @@ Upgrade.lua
 defaults.lua
 HiddenTooltip.xml
 WeightsWatcher.lua
-
+ideal_enhancements.lua
 setaware.lua
 launcher.lua
 results.lua
