@@ -1,5 +1,0 @@
-<!-- Legacy locale registry must exist before its locale strings are loaded. -->
-<Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <Script file="localization.lua" />
-    <Include file="enUS\Load.xml" />
-</Ui>

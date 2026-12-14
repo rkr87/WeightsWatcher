@@ -2,193 +2,199 @@ local addonName, private = ...
 local ns = type(private) == "table" and private or _G.WeightsWatcherPrivate or _G
 setfenv(1, ns)
 
--- Idealized WotLK stat enchants used by the set advisor.
--- Proc values are expected-average stats, not peak proc values; assumptions are
--- kept explicit so the recommendation can display them and be audited.
+-- WotLK stat enchants; proc values are expected averages, not peaks, so recommendations remain auditable.
+EnhancementCatalog = EnhancementCatalog or {}
 local options = {
  head = {
-  {name='Arcanum of Torment', stats={['attack power']=50,['critical strike rating']=20}},
-  {name='Arcanum of the Stalwart Protector', stats={stamina=37,['defense rating']=20}},
-  {name='Arcanum of the Savage Gladiator', stats={stamina=30,['resilience rating']=25}},
-  {name='Arcanum of Triumph', stats={['attack power']=50,['resilience rating']=20}},
-  {name='Arcanum of Dominance', stats={['spell power']=29,['resilience rating']=20}},
-  {name='Arcanum of Burning Mysteries', stats={['spell power']=30,['critical strike rating']=20}},
-  {name='Arcanum of the Eclipsed Moon', stats={['spell power']=30,['critical strike rating']=20}},
-  {name='Arcanum of the Fleeing Shadow', stats={['shadow resistance']=25,stamina=30}},
+  {fallbackName='Arcanum of Torment', itemID=44149, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['attack power']=50,['critical strike rating']=20}},
+  {fallbackName='Arcanum of the Stalwart Protector', itemID=44150, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={stamina=37,['defense rating']=20}},
+  {fallbackName='Arcanum of the Savage Gladiator', itemID=44701, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={stamina=30,['resilience rating']=25}},
+  {fallbackName='Arcanum of Triumph', itemID=44069, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['attack power']=50,['resilience rating']=20}},
+  {fallbackName='Arcanum of Dominance', itemID=44070, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['spell power']=29,['resilience rating']=20}},
+  {fallbackName='Arcanum of Burning Mysteries', itemID=44159, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['spell power']=30,['critical strike rating']=20}},
+  {fallbackName='Arcanum of the Eclipsed Moon', itemID=44140, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['arcane resistance']=25,stamina=30}},
+  {fallbackName='Arcanum of the Fleeing Shadow', itemID=44139, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['shadow resistance']=25,stamina=30}},
+  {fallbackName='Arcanum of Blissful Mending', minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['spell power']=30,mp5=10}},
+  {fallbackName='Arcanum of the Frosty Soul', minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['frost resistance']=25,stamina=30}},
+  {fallbackName='Arcanum of the Flame’s Soul', minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['fire resistance']=25,stamina=30}},
+  {fallbackName='Arcanum of Toxic Warding', minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['nature resistance']=25,stamina=30}},
  },
  shoulder = {
-  {name='Greater Inscription of the Axe', stats={['attack power']=40,['critical strike rating']=15}},
-  {name='Master’s Inscription of the Axe', stats={['attack power']=120}, profession='Inscription'},
-  {name='Greater Inscription of the Storm', stats={['spell power']=24,['critical strike rating']=15}},
-  {name='Master’s Inscription of the Storm', stats={['spell power']=70}, profession='Inscription'},
-  {name='Greater Inscription of the Crag', stats={['spell power']=24,['mp5']=8}},
-  {name='Greater Inscription of the Pinnacle', stats={['dodge rating']=20,['defense rating']=15}},
-  {name='Greater Inscription of the Gladiator', stats={stamina=30,['resilience rating']=15}},
-  {name='Inscription of Triumph', stats={['attack power']=40,['resilience rating']=15}},
-  {name='Inscription of Dominance', stats={['spell power']=23,['resilience rating']=15}},
+  {fallbackName='Greater Inscription of the Axe', itemID=44133, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['attack power']=40,['critical strike rating']=15}},
+  {fallbackName='Master’s Inscription of the Axe', spellID=61117, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=120,['critical strike rating']=15}, profession='Inscription'},
+  {fallbackName='Greater Inscription of the Storm', itemID=44135, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['spell power']=24,['critical strike rating']=15}},
+  {fallbackName='Master’s Inscription of the Storm', spellID=61120, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell power']=70,['critical strike rating']=15}, profession='Inscription'},
+  {fallbackName='Greater Inscription of the Crag', itemID=44134, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['spell power']=24,['mp5']=6}},
+  {fallbackName='Greater Inscription of the Pinnacle', itemID=44136, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['dodge rating']=20,['defense rating']=15}},
+  {fallbackName='Greater Inscription of the Gladiator', itemID=44957, minItemLevel=60, minCharacterLevel=70, northrend=true, stats={stamina=30,['resilience rating']=15}},
+  {fallbackName='Inscription of Triumph', itemID=44067, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['attack power']=40,['resilience rating']=15}},
+  {fallbackName='Inscription of Dominance', itemID=44068, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['spell power']=23,['resilience rating']=15}},
  },
  cloak = {
-  {name='Major Agility', stats={agility=22}}, {name='Greater Speed', stats={['haste rating']=23}},
-  {name='Speed', stats={['haste rating']=15}}, {name='Spell Piercing', stats={['spell penetration']=35}},
-  {name='Mighty Armor', stats={armor=225}}, {name='Wisdom', stats={spirit=10}},
-  {name='Springy Arachnoweave', stats={['spell power']=27}, profession='Tailoring'},
-  {name='Flexweave Underlay', stats={agility=23}, profession='Engineering'},
-  {name='Swordguard Embroidery (estimated average)', stats={['attack power']=100}, profession='Tailoring',proc='400 AP for 15s; estimated 25% uptime'},
-  {name='Lightweave Embroidery (estimated average)', stats={['spell power']=73.75}, profession='Tailoring',proc='295 spell power for 15s; estimated 25% uptime'},
+  {fallbackName='Major Agility', itemID=44457, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={agility=22}}, {fallbackName='Greater Speed', itemID=39003, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['haste rating']=23}},
+  {fallbackName='Speed', itemID=44456, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['haste rating']=15}}, {fallbackName='Spell Piercing', itemID=38973, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell penetration']=35}},
+  {fallbackName='Mighty Armor', itemID=39001, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={armor=225}}, {fallbackName='Wisdom', itemID=39004, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={spirit=10}},
+  {fallbackName='Springy Arachnoweave', spellID=63765, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell power']=27}, profession='Tailoring'},
+  {fallbackName='Flexweave Underlay', spellID=55002, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={agility=23}, profession='Engineering'},
+  {fallbackName='Swordguard Embroidery (estimated average)', spellID=55777, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=100}, profession='Tailoring',proc='400 AP for 15s; estimated 25% uptime'},
+  {fallbackName='Lightweave Embroidery (estimated average)', spellID=55642, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell power']=73.75}, profession='Tailoring',proc='295 spell power for 15s; estimated 25% uptime'},
  },
  chest = {
-  {name='Powerful Stats', stats={['all stats']=10}}, {name='Greater Defense', stats={['defense rating']=22}},
-  {name='Exceptional Resilience', stats={['resilience rating']=20}}, {name='Super Health', stats={}},
-  {name='Super Stats', stats={['all stats']=8}},
+  {fallbackName='Powerful Stats', itemID=44465, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['all stats']=10}, enchantID=3832}, {fallbackName='Greater Defense', itemID=39002, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['defense rating']=22}},
+  {fallbackName='Exceptional Resilience', itemID=44936, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['resilience rating']=20}}, {fallbackName='Super Health', itemID=39005, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={}},
+  {fallbackName='Super Stats', itemID=38989, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['all stats']=8}},
  },
  wrist = {
-  {name='Greater Assault', stats={['attack power']=50}}, {name='Striking', stats={['attack power']=38}},
-  {name='Superior Spellpower', stats={['spell power']=30}}, {name='Major Agility', stats={agility=15}},
-  {name='Stats', stats={['all stats']=6}}, {name='Haste', stats={['haste rating']=15}},
-  {name='Major Stamina', stats={stamina=40}}, {name='Expertise', stats={['expertise rating']=15}},
-  {name='Fur Lining – Attack Power', stats={['attack power']=114}, profession='Leatherworking'},
-  {name='Fur Lining – Spell Power', stats={['spell power']=67}, profession='Leatherworking'},
-  {name='Fur Lining – Stamina', stats={stamina=90}, profession='Leatherworking'},
+  {fallbackName='Greater Assault', itemID=44815, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=50}}, {fallbackName='Striking', itemID=38971, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=38}},
+  {fallbackName='Superior Spellpower', itemID=44470, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell power']=30}}, {fallbackName='Major Agility', minItemLevel=60, minCharacterLevel=1, northrend=true, stats={agility=15}},
+  {fallbackName='Stats', itemID=38987, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['all stats']=6}}, {fallbackName='Haste', minItemLevel=35, minCharacterLevel=1, northrend=false, legacy=true, stats={['haste rating']=15}},
+  {fallbackName='Major Stamina', itemID=44947, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={stamina=40}}, {fallbackName='Expertise', itemID=38984, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['expertise rating']=15}},
+  {fallbackName='Fur Lining – Attack Power', spellID=57683, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=114}, profession='Leatherworking'},
+  {fallbackName='Fur Lining – Spell Power', spellID=57691, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell power']=67}, profession='Leatherworking'},
+  {fallbackName='Fur Lining – Stamina', spellID=57690, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={stamina=90}, profession='Leatherworking'},
  },
  hands = {
-  {name='Crusher', stats={['attack power']=44}}, {name='Exceptional Spellpower', stats={['spell power']=28}},
-  {name='Major Agility', stats={agility=20}}, {name='Precision', stats={['hit rating']=20}},
-  {name='Major Strength', stats={strength=15}}, {name='Haste', stats={['haste rating']=15}},
-  {name='Expertise', stats={['expertise rating']=15}},
-  {name='Hyperspeed Accelerators (estimated average)', stats={['haste rating']=68}, profession='Engineering',proc='340 haste for 12s each 60s'},
-  {name='Reticulated Armor Webbing', stats={armor=885}, profession='Engineering'},
+  {fallbackName='Crusher', itemID=44458, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=44}}, {fallbackName='Exceptional Spellpower', itemID=38979, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell power']=28}},
+  {fallbackName='Major Agility', itemID=38967, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={agility=20}}, {fallbackName='Precision', itemID=38953, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['hit rating']=20}},
+  {fallbackName='Major Strength', itemID=38933, minItemLevel=35, minCharacterLevel=1, northrend=false, legacy=true, stats={strength=15}}, {fallbackName='Haste', minItemLevel=35, minCharacterLevel=1, northrend=false, legacy=true, stats={['haste rating']=15}},
+  {fallbackName='Expertise', itemID=38951, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['expertise rating']=15}},
+  {fallbackName='Hyperspeed Accelerators (estimated average)', spellID=54758, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['haste rating']=68}, profession='Engineering',proc='340 haste for 12s each 60s'},
+  {fallbackName='Reticulated Armor Webbing', spellID=55630, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={armor=885}, profession='Engineering'},
  },
  legs = {
-  {name='Icescale Leg Armor', stats={['attack power']=75,['critical strike rating']=22}},
-  {name='Nerubian Leg Reinforcements', stats={['attack power']=75,['critical strike rating']=22}},
-  {name='Jormungar Leg Reinforcements', stats={stamina=55,agility=22}},
-  {name='Sapphire Spellthread', stats={['spell power']=50,stamina=30}},
-  {name='Brilliant Spellthread', stats={['spell power']=50,spirit=20}},
+  {fallbackName='Icescale Leg Armor', itemID=38374, minItemLevel=60, minCharacterLevel=80, northrend=true, stats={['attack power']=75,['critical strike rating']=22}},
+  {fallbackName='Nerubian Leg Reinforcements', spellID=60584, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=75,['critical strike rating']=22}, profession='Leatherworking'},
+  {fallbackName='Jormungar Leg Reinforcements', spellID=60583, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={stamina=55,agility=22}, profession='Leatherworking'},
+  {fallbackName='Sapphire Spellthread', itemID=41604, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell power']=50,stamina=30}},
+  {fallbackName='Brilliant Spellthread', itemID=41602, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell power']=50,spirit=20}},
  },
  feet = {
-  {name='Icewalker', stats={['critical strike rating']=12,['hit rating']=12}},
-  {name='Tuskarr’s Vitality', stats={stamina=15}}, {name='Greater Assault', stats={['attack power']=32}},
-  {name='Superior Agility', stats={agility=16}}, {name='Greater Fortitude', stats={stamina=22}},
-  {name='Nitro Boosts', stats={['critical strike rating']=24}, profession='Engineering'},
+  {fallbackName='Icewalker', itemID=38986, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['critical strike rating']=12,['hit rating']=12}},
+  {fallbackName='Tuskarr’s Vitality', itemID=39006, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={stamina=15}}, {fallbackName='Greater Assault', itemID=44469, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=32}},
+  {fallbackName='Superior Agility', itemID=38989, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={agility=16}}, {fallbackName='Greater Fortitude', itemID=39000, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={stamina=22}},
+  {fallbackName='Nitro Boosts', spellID=55016, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['critical strike rating']=24}, profession='Engineering'},
  },
  ring = {
-  {name='Assault', stats={['attack power']=40}, profession='Enchanting'},
-  {name='Greater Spellpower', stats={['spell power']=23}, profession='Enchanting'},
-  {name='Stamina', stats={stamina=30}, profession='Enchanting'},
+  {fallbackName='Assault', spellID=44645, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=40}, profession='Enchanting'},
+  {fallbackName='Greater Spellpower', spellID=44636, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['spell power']=23}, profession='Enchanting'},
+  {fallbackName='Stamina', spellID=59636, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={stamina=30}, profession='Enchanting'},
  },
  weapon = {
-  {name='Massacre (two-handed)', stats={['attack power']=110}, twoHanded=true},
-  {name='Superior Potency', stats={['attack power']=65}}, {name='Greater Potency', stats={['attack power']=50}},
-  {name='Exceptional Agility', stats={agility=26}}, {name='Accuracy', stats={['critical strike rating']=25,['hit rating']=25}},
-  {name='Berserking (estimated average)', stats={['attack power']=100}, proc='400 AP for 15s; estimated 25% uptime'},
-  {name='Mongoose (estimated average)', stats={agility=30}, proc='120 agility for 15s; estimated 25% uptime; haste-percent component omitted',legacy=true,minItemLevel=35},
-  {name='Executioner (estimated average)', stats={['armor penetration rating']=30}, proc='120 armor penetration for 15s; estimated 25% uptime'},
-  {name='Black Magic (estimated average)', stats={['haste rating']=58}, proc='250 haste for 10s; estimated 23% uptime'},
+  {fallbackName='Massacre (two-handed)', itemID=44463, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=110}, twoHanded=true},
+  {fallbackName='Superior Potency', itemID=44466, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=65}}, {fallbackName='Greater Potency', itemID=44453, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=50}},
+  {fallbackName='Exceptional Agility', itemID=38995, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={agility=26}}, {fallbackName='Accuracy', itemID=44497, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['critical strike rating']=25,['hit rating']=25}},
+  {fallbackName='Berserking (estimated average)', itemID=44493, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['attack power']=100}, proc='400 AP for 15s; estimated 25% uptime'},
+  {fallbackName='Mongoose (estimated average)', itemID=38925, minItemLevel=35, minCharacterLevel=1, northrend=false, stats={agility=30}, proc='120 agility for 15s; estimated 25% uptime; haste-percent component omitted',legacy=true},
+  {fallbackName='Executioner (estimated average)', itemID=38948, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['armor penetration rating']=30}, proc='120 armor penetration for 15s; estimated 25% uptime'},
+  {fallbackName='Black Magic (estimated average)', itemID=43987, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['haste rating']=58}, proc='250 haste for 10s; estimated 23% uptime'},
  },
  shield = {
-  {name='Major Stamina', stats={stamina=18}}, {name='Greater Intellect', stats={intellect=25}},
-  {name='Defense', stats={['defense rating']=20}},
+  {fallbackName='Major Stamina', itemID=38945, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={stamina=18}}, {fallbackName='Greater Intellect', itemID=44455, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={intellect=25}},
+  {fallbackName='Defense', itemID=38954, minItemLevel=60, minCharacterLevel=1, northrend=true, stats={['defense rating']=20}},
  },
  ranged = {
-  {name='Heartseeker Scope', stats={['critical strike rating']=40}},
-  {name='Diamond-cut Refractor Scope', stats={['ranged weapon damage']=15}},
+  {fallbackName='Heartseeker Scope', itemID=41167, minItemLevel=60, minCharacterLevel=70, northrend=true, stats={['critical strike rating']=40}},
+  {fallbackName='Diamond-cut Refractor Scope', itemID=44739, minItemLevel=60, minCharacterLevel=27, northrend=true, stats={['ranged weapon damage']=15}},
+ },
+ bonus = {
+  {fallbackName='Eternal Belt Buckle', itemID=41611, minItemLevel=1, maxItemLevel=299, minCharacterLevel=70, northrend=false, stats={}, bonusGemSlots=1},
  },
 }
 
--- Older enchants remain valid on low-item-level gear. Every unmarked option
--- below is a Northrend-era enchant and requires item level 60; these are never
--- proposed for heirlooms, even when the client reports their scaled item level.
-for _,list in pairs(options) do
+
+-- Curated progression choices from each client era. Values are the enchant's
+-- static stat grants; reputation and level gates mirror the item's use rules.
+local function add(slot, option)
+ local eraFloor=option.expansion=='Classic' and 35 or 60
+ option.minItemLevel=option.minItemLevel or eraFloor
+ option.minCharacterLevel=option.minCharacterLevel or eraFloor
+ option.northrend=option.northrend or option.expansion=='Wrath of the Lich King'
+ options[slot][#options[slot]+1]=option
+end
+-- Classic: Libram arcanums and the strongest 60-era shoulder options.
+for _,stat in ipairs({'agility','strength','stamina','intellect','spirit'}) do
+ local label=stat:gsub('^%l',string.upper)
+ add('head',{fallbackName='Lesser Arcanum of Voracity (+8 '..label..')',itemID=11647,expansion='Classic',minItemLevel=50,minCharacterLevel=50,stats={[stat]=8}})
+ add('legs',{fallbackName='Lesser Arcanum of Voracity (+8 '..label..')',itemID=11647,expansion='Classic',minItemLevel=50,minCharacterLevel=50,stats={[stat]=8}})
+end
+add('shoulder',{fallbackName='Might of the Scourge',itemID=23548,expansion='Classic',minItemLevel=60,minCharacterLevel=60,stats={['attack power']=26,['critical strike rating']=14}})
+add('shoulder',{fallbackName='Power of the Scourge',itemID=23545,expansion='Classic',minItemLevel=60,minCharacterLevel=60,stats={['spell power']=15,['critical strike rating']=14}})
+add('shoulder',{fallbackName='Fortitude of the Scourge',itemID=23547,expansion='Classic',minItemLevel=60,minCharacterLevel=60,stats={stamina=16,armor=100}})
+add('shoulder',{fallbackName='Resilience of the Scourge',itemID=23546,expansion='Classic',minItemLevel=60,minCharacterLevel=60,stats={['mp5']=5}})
+add('shoulder',{fallbackName='Zandalar Signet of Might',spellID=24422,expansion='Classic',minItemLevel=55,minCharacterLevel=55,requiredRep={faction='Zandalar Tribe',standing='Exalted'},stats={['attack power']=30}})
+add('shoulder',{fallbackName='Zandalar Signet of Mojo',spellID=24421,expansion='Classic',minItemLevel=55,minCharacterLevel=55,requiredRep={faction='Zandalar Tribe',standing='Exalted'},stats={['spell power']=18}})
+-- Burning Crusade: representative best-in-slot head, shoulder and slot enchants.
+add('head',{fallbackName='Glyph of Ferocity',itemID=29192,expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='Cenarion Expedition',standing='Revered'},stats={['attack power']=34,['hit rating']=16}})
+add('head',{fallbackName='Glyph of Power',itemID=29191,expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction="The Sha'tar",standing='Revered'},stats={['spell power']=22,['hit rating']=14}})
+add('head',{fallbackName='Glyph of the Defender',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='Keepers of Time',standing='Revered'},stats={['defense rating']=16,['dodge rating']=17}})
+add('head',{fallbackName='Glyph of the Gladiator',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='Shattered Sun Offensive',standing='Revered'},stats={stamina=18,['resilience rating']=20}})
+add('shoulder',{fallbackName='Greater Inscription of Vengeance',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='The Aldor',standing='Exalted'},stats={['attack power']=30,['critical strike rating']=10}})
+add('shoulder',{fallbackName='Greater Inscription of the Blade',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='The Scryers',standing='Exalted'},stats={['attack power']=20,['critical strike rating']=15}})
+add('shoulder',{fallbackName='Greater Inscription of Discipline',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='The Aldor',standing='Exalted'},stats={['spell power']=18,['critical strike rating']=10}})
+add('shoulder',{fallbackName='Greater Inscription of the Orb',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='The Scryers',standing='Exalted'},stats={['spell power']=12,['critical strike rating']=15}})
+add('shoulder',{fallbackName='Greater Inscription of Warding',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='The Aldor',standing='Exalted'},stats={['dodge rating']=15,['defense rating']=10}})
+add('shoulder',{fallbackName='Greater Inscription of the Knight',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='The Scryers',standing='Exalted'},stats={['defense rating']=15,['dodge rating']=10}})
+add('shoulder',{fallbackName='Greater Inscription of Faith',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='The Aldor',standing='Exalted'},stats={['spell power']=33,mp5=4}})
+add('shoulder',{fallbackName='Greater Inscription of the Oracle',expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,requiredRep={faction='The Scryers',standing='Exalted'},stats={['spell power']=22,mp5=6}})
+add('cloak',{fallbackName='Enchant Cloak - Agility (+3)',expansion='Classic',stats={agility=3}})
+add('cloak',{fallbackName='Greater Agility',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={agility=12}})
+add('chest',{fallbackName='Enchant Chest - Greater Stats',expansion='Classic',stats={['all stats']=4}})
+add('wrist',{fallbackName='Enchant Bracer - Superior Stamina',expansion='Classic',stats={stamina=9}})
+add('wrist',{fallbackName='Enchant Bracer - Greater Strength',expansion='Classic',stats={strength=9}})
+add('hands',{fallbackName='Enchant Gloves - Greater Agility',expansion='Classic',stats={agility=7}})
+add('hands',{fallbackName='Enchant Gloves - Greater Strength',expansion='Classic',stats={strength=7}})
+add('feet',{fallbackName='Enchant Boots - Greater Agility',expansion='Classic',stats={agility=7}})
+add('feet',{fallbackName='Enchant Boots - Greater Stamina',expansion='Classic',stats={stamina=7}})
+add('weapon',{fallbackName='Crusader (estimated average)',expansion='Classic',minItemLevel=50,minCharacterLevel=50,stats={strength=20},proc='100 Strength for 15s; estimated 20% uptime'})
+add('shield',{fallbackName='Enchant Shield - Greater Stamina',expansion='Classic',stats={stamina=7}})
+add('chest',{fallbackName='Exceptional Stats',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={['all stats']=6}})
+add('chest',{fallbackName='Exceptional Resilience',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={['resilience rating']=15}})
+add('wrist',{fallbackName='Assault',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={['attack power']=24}})
+add('wrist',{fallbackName='Spellpower',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={['spell power']=15}})
+add('hands',{fallbackName='Major Strength',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={strength=15}})
+add('hands',{fallbackName='Superior Agility',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={agility=15}})
+add('legs',{fallbackName='Nethercobra Leg Armor',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={['attack power']=50,['critical strike rating']=12}})
+add('feet',{fallbackName="Cat's Swiftness",expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={agility=6}})
+add('ring',{fallbackName='Enchant Ring - Stats',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,profession='Enchanting',stats={['all stats']=4}})
+add('weapon',{fallbackName='Major Spellpower',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={['spell power']=40}})
+add('shield',{fallbackName='Major Stamina',expansion='Burning Crusade',minItemLevel=60,minCharacterLevel=60,stats={stamina=18}})
+add('ranged',{fallbackName='Stabilized Eternium Scope',itemID=23765,expansion='Burning Crusade',minItemLevel=70,minCharacterLevel=70,stats={['critical strike rating']=28}})
+add('ranged',{fallbackName='Thorium Scope',itemID=10548,expansion='Classic',minItemLevel=50,minCharacterLevel=50,stats={['ranged weapon damage']=7}})
+
+-- Reputation-bound Wrath arcanums and inscriptions cannot be recommended early.
+local wrathRep={
+ ['Arcanum of Torment']={faction='Knights of the Ebon Blade',standing='Revered'},
+ ['Arcanum of the Stalwart Protector']={faction='Argent Crusade',standing='Revered'},
+ ['Arcanum of Burning Mysteries']={faction='Kirin Tor',standing='Revered'},
+ ['Arcanum of Blissful Mending']={faction='The Wyrmrest Accord',standing='Revered'},
+ ['Arcanum of the Frosty Soul']={faction='The Sons of Hodir',standing='Honored'},
+ ['Arcanum of the Flame’s Soul']={faction='Kirin Tor',standing='Honored'},
+ ['Arcanum of Toxic Warding']={faction='Knights of the Ebon Blade',standing='Honored'},
+ ['Arcanum of the Eclipsed Moon']={faction='The Wyrmrest Accord',standing='Honored'},
+ ['Arcanum of the Fleeing Shadow']={faction='Argent Crusade',standing='Honored'},
+ ['Greater Inscription of the Axe']={faction='The Sons of Hodir',standing='Exalted'},
+ ['Greater Inscription of the Storm']={faction='The Sons of Hodir',standing='Exalted'},
+ ['Greater Inscription of the Crag']={faction='The Sons of Hodir',standing='Exalted'},
+ ['Greater Inscription of the Pinnacle']={faction='The Sons of Hodir',standing='Exalted'},
+}
+for slot,list in pairs(options) do
  for _,option in ipairs(list) do
-  if not option.legacy then option.minItemLevel=60; option.northrend=true end
+  if option.fallbackName=='Mongoose (estimated average)' then option.expansion='Burning Crusade'; option.minCharacterLevel=60 end
+  if not option.expansion then option.expansion=option.legacy and 'Classic' or 'Wrath of the Lich King' end
+  if wrathRep[option.fallbackName] then option.requiredRep=wrathRep[option.fallbackName] end
+  if option.expansion=='Wrath of the Lich King' and option.minItemLevel and not option.minCharacterLevel then option.minCharacterLevel=60 end
+  if option.expansion=='Wrath of the Lich King' and slot=='head' and (option.minCharacterLevel or 0)<80 then option.minCharacterLevel=80 end
+  if option.expansion=='Wrath of the Lich King' and slot=='shoulder' then
+   if option.fallbackName=='Master’s Inscription of the Axe' or option.fallbackName=='Master’s Inscription of the Storm' then
+    option.minCharacterLevel=80; option.minProfessionSkill=400
+   elseif option.fallbackName and option.fallbackName:match('Greater Inscription') and not option.minCharacterLevel then option.minCharacterLevel=80 end
+  end
  end
 end
-local professionSpellIDs = {
+
+
+EnhancementCatalog.options = options
+EnhancementCatalog.professionSpellIDs = {
  Enchanting=7411, Engineering=4036, Blacksmithing=2018, Jewelcrafting=25229,
  Tailoring=3908, Leatherworking=2108, Inscription=45357,
 }
-function WeightsWatcher.HasProfession(profession)
- if not profession then return true end
- local known=false
- if GetProfessions and GetProfessionInfo then
-  local a,b,c,d,e=GetProfessions()
-  for _,index in pairs({a,b,c,d,e}) do
-   if index then local name=GetProfessionInfo(index); if name==profession then known=true end end
-  end
- end
- if not known and IsSpellKnown and professionSpellIDs[profession] then
-  known=IsSpellKnown(professionSpellIDs[profession]) and true or false
- end
- if not known and GetNumSkillLines and GetSkillLineInfo then
-  local localized=GetSpellInfo and professionSpellIDs[profession] and GetSpellInfo(professionSpellIDs[profession])
-  for i=1,GetNumSkillLines() do
-   local name=GetSkillLineInfo(i)
-   if name and (name==profession or (localized and name==localized)) then known=true; break end
-  end
- end
- return known
-end
-
-local statNames={'agility','armor','attack power','critical strike rating','defense rating','dodge rating','expertise rating','haste rating','hit rating','intellect','mp5','resilience rating','spell power','spirit','stamina','strength'}
-local function weightStats(stats,scale)
- local score=0
- for stat,value in pairs(stats) do
-  if stat=='all stats' then
-   for _,name in ipairs({'strength','agility','stamina','intellect','spirit'}) do score=score+(WeightsWatcher.getWeight(name,value,scale) or 0) end
-  else score=score+(WeightsWatcher.getWeight(stat,value,scale) or 0) end
- end
- if ww_vars.options.tooltip.normalizeWeights then
-  local n=0; for _,v in pairs(scale) do if type(v)=='number' then n=n+math.abs(v) end end
-  if n>0 then score=score/n else score=0 end
- end
- return score
-end
-local function enchantSlotKey(slot,loc)
- if slot==1 then return 'head' elseif slot==3 then return 'shoulder' elseif slot==5 then return 'chest'
- elseif slot==8 then return 'feet' elseif slot==9 then return 'wrist'
- elseif slot==10 then return 'hands' elseif slot==15 then return 'cloak' elseif slot==11 or slot==12 then return 'ring'
- elseif slot==16 or slot==17 then return loc=='INVTYPE_SHIELD' and 'shield' or 'weapon'
- elseif slot==18 then return 'ranged' elseif slot==7 then return 'legs' end
-end
-function WeightsWatcher.IdealEnchantChoices(slot,loc,scale,subtype,itemLevel,itemQuality)
- local choices={{name='No stat enchant',stats={},score=0}}
- local key=enchantSlotKey(slot,loc)
- local heirloom=(itemQuality==7 or itemQuality=='7')
- for _,option in ipairs(options[key] or {}) do
-  local levelOK=not option.minItemLevel or (type(itemLevel)=='number' and itemLevel>=option.minItemLevel)
-  local expansionOK=not option.northrend or not heirloom
-  if levelOK and expansionOK and WeightsWatcher.HasProfession(option.profession) and (not option.twoHanded or loc=='INVTYPE_2HWEAPON') then
-   choices[#choices+1]={name=option.name,stats=option.stats or {},proc=option.proc,score=weightStats(option.stats or {},scale),twoHanded=option.twoHanded}
-  end
- end
- return choices
-end
-function WeightsWatcher.BestIdealEnchant(slot,loc,scale,subtype,itemLevel,itemQuality)
- local choices=WeightsWatcher.IdealEnchantChoices(slot,loc,scale,subtype,itemLevel,itemQuality)
- local best,bestScore=choices[1],0
- for _,option in ipairs(choices) do if option.score>bestScore then best,bestScore=option,option.score end end
- return best,bestScore
-end
-local displayStatNames={
- ['attack power']='AP',['critical strike rating']='crit rating',['armor penetration rating']='armor penetration rating',
- ['hit rating']='hit rating',['spell hit rating']='spell hit rating',['expertise rating']='expertise rating',
- ['haste rating']='haste rating',['defense rating']='defense rating',['dodge rating']='dodge rating',
- ['resilience rating']='resilience rating',['spell power']='spell power',['all stats']='all stats',
- ['mp5']='mana per 5 sec',agility='agility',armor='armor',intellect='intellect',spirit='spirit',stamina='stamina',strength='strength',
- ['shadow resistance']='shadow resistance',['spell penetration']='spell penetration',['ranged weapon damage']='ranged weapon damage',
-}
-function WeightsWatcher.IdealEnchantStatText(stats)
- local parts={}
- for stat,value in pairs(stats or {}) do
-  if type(value)=='number' and value~=0 then
-   local label=displayStatNames[stat] or stat
-   parts[#parts+1]=string.format('%+g %s',value,label)
-  end
- end
- table.sort(parts)
- return table.concat(parts,', ')
-end
-function WeightsWatcher.IdealEnchantOptions() return options end
-function WeightsWatcher.GetProfessionFlags()
- local result={}; for name in pairs(professionSpellIDs) do result[name]=WeightsWatcher.HasProfession(name) end; return result
-end

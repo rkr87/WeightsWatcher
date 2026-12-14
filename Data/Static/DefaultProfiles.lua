@@ -2,7 +2,12 @@ local addonName, private = ...
 local ns = type(private) == "table" and private or _G.WeightsWatcherPrivate or _G
 setfenv(1, ns)
 
-local L = ww_localization
+DefaultProfiles = DefaultProfiles or {}
+
+function DefaultProfiles.Build(gameText, specNames, statCategories)
+	local L = gameText or {}
+	local ww_specNames = specNames or {}
+	local ww_statCategories = statCategories or {}
 
 ww_trackedStats = {
 	ww_statCategories["General"],
@@ -161,36 +166,7 @@ if ww_stackingEquipEffects then
 	ww_triggerTypes = {"meleeDamage", "rangedDamage", "harmfulSpell", "helpfulSpell"}
 end
 
-ww_keyDetectors = {
-	"Always",
-	"Never",
-	"Shift",
-	"Control",
-	"Alt",
-	"Left Shift",
-	"Right Shift",
-	"Left Control",
-	"Right Control",
-	"Left Alt",
-	"Right Alt",
-	["Always"] = function() return true end,
-	["Never"] = function() return false end,
-	["Left Shift"] = IsLeftShiftKeyDown,
-	["Right Shift"] = IsRightShiftKeyDown,
-	["Shift"] = IsShiftKeyDown,
-	["Left Alt"] = IsLeftAltKeyDown,
-	["Right Alt"] = IsRightAltKeyDown,
-	["Alt"] = IsAltKeyDown,
-	["Left Control"] = IsLeftControlKeyDown,
-	["Right Control"] = IsRightControlKeyDown,
-	["Control"] = IsControlKeyDown,
-}
 
-ww_classNameOptions = {
-	"Always",
-	"Other Classes",
-	"Never",
-}
 
 ww_defaultVars = {
 	dataMajorVersion = 1,
@@ -790,3 +766,4 @@ ww_defaultCharVars = {
 	dataMinorVersion = 0,
 	activeWeights = {},
 }
+end

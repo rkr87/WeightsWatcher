@@ -1,5 +1,6 @@
-<!-- Root manifest: load shared primitives, platform, domain, data, then application. -->
+<!-- Addon bootstrap and layers: Shared, Platform, Domain, Data, then App. -->
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="Init.lua" />
     <Include file="Shared\Load.xml" />
     <Include file="Platform\Load.xml" />
     <Include file="Domain\Load.xml" />

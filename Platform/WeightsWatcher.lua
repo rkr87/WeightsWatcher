@@ -55,14 +55,22 @@ function WeightsWatcher.ResetTables()
 	ww_unweighted_lines = setmetatable({}, metatable)
 end
 
-local function upgradeData(dataType, varsName)
-	local tempVars
+function WeightsWatcher.Upgrade(dataType)
+	if not SavedVariableMigrations then return nil, { code = "migration-service-missing" } end
+	local upgraded, failure = SavedVariableMigrations.Upgrade(dataType, WeightsWatcher.playerClass)
+	WeightsWatcher.LastUpgradeResult = SavedVariableMigrations.LastUpgradeResult
+	return upgraded, failure
+end
 
-	tempVars = WeightsWatcher.Upgrade(dataType)
+local function upgradeData(dataType, varsName)
+	local tempVars, failure
+
+	tempVars, failure = WeightsWatcher.Upgrade(dataType)
 	if tempVars then
 		_G[varsName] = tempVars
 		return true
 	else
+		WeightsWatcher.LastUpgradeError = failure or { code = "upgrade-failed", dataType = dataType }
 		WeightsWatcher.Broken(dataType)
 		return false
 	end
@@ -86,7 +94,7 @@ StaticPopupDialogs["WW_INVALID_ACCOUNT_DATA"] = {
 	button1 = L["Load Defaults"],
 	button2 = L["Disable WeightsWatcher"],
 	OnAccept = function(self, func)
-			_G.ww_vars = copyDefaultAccountVars()
+			_G.ww_vars = SavedVariableMigrations.CopyDefaultAccountVars()
 			if not upgradeData("character", "ww_charVars") then
 				return
 			end
@@ -107,7 +115,7 @@ StaticPopupDialogs["WW_INVALID_CHARACTER_DATA"] = {
 	button1 = L["Load Defaults"],
 	button2 = L["Disable WeightsWatcher"],
 	OnAccept = function(self, func)
-			_G.ww_charVars = copyDefaultCharVars()
+			_G.ww_charVars = SavedVariableMigrations.CopyDefaultCharacterVars(WeightsWatcher.playerClass)
 			initializeAfterDataUpgrade()
 		end,
 	OnCancel = function(self, func)
@@ -124,7 +132,7 @@ end
 
 
 function WeightsWatcher.OnInitialize()
-	L = ww_localization
+	L = ww_gameText
 	registerErrorDialogs()
 	loadGeneralInfo()
 

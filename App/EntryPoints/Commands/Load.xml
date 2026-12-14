@@ -1,4 +1,5 @@
 <!-- App/EntryPoints/Commands layer manifest. -->
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
     <Script file="SlashCommand.lua" />
+    <Script file="SetCommand.lua" />
 </Ui>

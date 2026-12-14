@@ -12,13 +12,13 @@ function HandleSlashCommand(message)
 	if command == "weights" then WeightsWatcher.OpenMainWindow("weights"); return end
 	if WeightsWatcher.SetCommand and WeightsWatcher.SetCommand(message) then return end
 	if command == "help" then
-		print(Localise("command.help"))
-		print(Localise("command.optimizer"))
+		WeightsWatcher.Services.chat.PrintLocalMessage(Localise("command.help"))
+		WeightsWatcher.Services.chat.PrintLocalMessage(Localise("command.optimizer"))
 		return
 	end
 	if command == "version" then
-		print(Localise("command.version", { version = WeightsWatcher.version or "unknown" }))
+		WeightsWatcher.Services.chat.PrintLocalMessage(Localise("command.version", { version = WeightsWatcher.version or "unknown" }))
 		return
 	end
-	print(Localise("command.unknown"))
+	WeightsWatcher.Services.chat.PrintLocalMessage(Localise("command.unknown"))
 end

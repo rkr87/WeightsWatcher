@@ -2,62 +2,81 @@ local addonName, private = ...
 local ns = type(private) == "table" and private or _G.WeightsWatcherPrivate
 setfenv(1, ns)
 
-local L = ww_localization
+local L = ww_gameText
+local Client = setmetatable({}, { __index = function(_, key) return WeightsWatcher.Services.client[key] end })
+
+local slotConversion = WeightsWatcher.slotConversion or {}
+
+local function gemDisplayName(gemID)
+	local name = Client.GetItemInfo and Client.GetItemInfo(gemID)
+	if type(name) == "string" and name ~= "" then return name end
+	return Localise("gem.unknown-id", { id = tostring(gemID) })
+end
 
 function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
+	if type(tooltip) ~= "table" or type(tooltip.GetItem) ~= "function" or type(tooltip.NumLines) ~= "function" then return end
 	local link, bareLink, itemType, stackSize, sockets, gemStats
 	local stat, value, str, formatStr
 	local compareLink, compareBareLink, compareLink2, compareBareLink2, compareMethod
 	local showWeights, showIdealWeights, showIdealGems, showIdealGemStats, showAlternateGems
 	local alternateGemsExist = false
+	local services = WeightsWatcher.Services
+	local settingsService = services and services.settings
+	local itemReadModel = services and services.itemReadModel
+	if not settingsService or not itemReadModel then return end
+	local savedOptions = settingsService.GetOptions()
+	if not savedOptions or not savedOptions.tooltip then return end
+	local options = savedOptions.tooltip
+	local activeWeights = settingsService.GetActiveWeights()
+	local weightScales = settingsService.GetWeightScales()
 
 	local firstArg = ...
 	local isEquippedTooltip = (sourceMethod == "SetInventoryItem" and firstArg == "player")
 		or ttname == "ShoppingTooltip1" or ttname == "ShoppingTooltip2"
 	-- A bag tooltip can be an identical copy of an equipped item; do not infer
 	-- its location from its link. For link-only tooltips use the client fallback.
-	if not isEquippedTooltip and sourceMethod == "SetHyperlink" and IsEquippedItem then
+	if not isEquippedTooltip and sourceMethod == "SetHyperlink" and Client.IsEquippedItem then
 		local _, itemLink = tooltip:GetItem()
-		isEquippedTooltip = itemLink and IsEquippedItem(itemLink)
+		isEquippedTooltip = itemLink and Client.IsEquippedItem(itemLink)
 	end
 	_, link = tooltip:GetItem()
 	if link == nil then
 		return
 	end
 
-	_, _, _, _, _, itemType, _, stackSize = GetItemInfo(link)
-	if (IsEquippableItem(link) and itemType ~= L["Container"] and itemType ~= L["Quiver"]) or (itemType == L["Gem"] and stackSize == 1) or (itemType == L["Consumable"]) or (itemType == L["Recipe"]) then
-		bareLink = WeightsWatcher.SplitItemLink(link)
-		local bareItemInfo = ww_bareItemCache[bareLink]
+	_, _, _, _, _, itemType, _, stackSize = Client.GetItemInfo(link)
+	if (Client.IsEquippableItem(link) and itemType ~= L["Container"] and itemType ~= L["Quiver"]) or (itemType == L["Gem"] and stackSize == 1) or (itemType == L["Consumable"]) or (itemType == L["Recipe"]) then
+		bareLink = itemReadModel.SplitItemLink(link)
+		local bareItemInfo = itemReadModel.GetBareItemInfo(bareLink)
 
-		showDebugInfo = ww_keyDetectors[ww_vars.options.tooltip.showDebugInfo]()
-		showWeights = ww_keyDetectors[ww_vars.options.tooltip.showWeights]()
-		showIdealWeights = ww_keyDetectors[ww_vars.options.tooltip.showIdealWeights]()
-		showIdealGems = ww_keyDetectors[ww_vars.options.tooltip.showIdealGems]()
-		showIdealGemStats = ww_keyDetectors[ww_vars.options.tooltip.showIdealGemStats]()
-		showAlternateGems = ww_keyDetectors[ww_vars.options.tooltip.showAlternateGems]()
+		showDebugInfo = itemReadModel.GetKeyDetectorResult(options.showDebugInfo)
+		showWeights = itemReadModel.GetKeyDetectorResult(options.showWeights)
+		showIdealWeights = itemReadModel.GetKeyDetectorResult(options.showIdealWeights)
+		showIdealGems = itemReadModel.GetKeyDetectorResult(options.showIdealGems)
+		showIdealGemStats = itemReadModel.GetKeyDetectorResult(options.showIdealGemStats)
+		showAlternateGems = itemReadModel.GetKeyDetectorResult(options.showAlternateGems)
 
-		if ttname ~= "ShoppingTooltip1" and ttname ~= "ShoppingTooltip2" and ww_vars.options.tooltip.showDifferences then
+		if ttname ~= "ShoppingTooltip1" and ttname ~= "ShoppingTooltip2" and options.showDifferences then
 			local currentSlot, compareSlot, compareSlot2, currentSubslot, compareSubslot, compareSubslot2
 			currentSlot = bareItemInfo.nonStats["slot"]
 			if currentSlot and currentSlot ~= 0 then
-				currentSubslot = ww_bareItemCache[bareLink].nonStats["subslot"]
+				currentSubslot = itemReadModel.GetBareItemInfo(bareLink).nonStats["subslot"]
 				local compareSlots = slotConversion[currentSlot]
 				if type(compareSlots) == "string" then
-					compareLink = GetInventoryItemLink("player", WeightsWatcher.slotList[compareSlots])
+					compareLink = Client.GetInventoryItemLink("player", WeightsWatcher.slotList[compareSlots])
 				else
-					compareLink = GetInventoryItemLink("player", WeightsWatcher.slotList[compareSlots[1]])
-					compareLink2 = GetInventoryItemLink("player", WeightsWatcher.slotList[compareSlots[2]])
+					compareLink = Client.GetInventoryItemLink("player", WeightsWatcher.slotList[compareSlots[1]])
+					compareLink2 = Client.GetInventoryItemLink("player", WeightsWatcher.slotList[compareSlots[2]])
 				end
 				if compareLink then
-					compareBareLink = WeightsWatcher.SplitItemLink(compareLink)
-					compareSlot = ww_bareItemCache[compareBareLink].nonStats["slot"]
-					compareSubslot = ww_bareItemCache[compareBareLink].nonStats["subslot"]
+					compareBareLink = itemReadModel.SplitItemLink(compareLink)
+					compareSlot = itemReadModel.GetBareItemInfo(compareBareLink).nonStats["slot"]
+					compareSubslot = itemReadModel.GetBareItemInfo(compareBareLink).nonStats["subslot"]
 				end
 				if compareLink2 then
-					compareBareLink2 = WeightsWatcher.SplitItemLink(compareLink2)
-					compareSlot2 = ww_bareItemCache[compareBareLink2].nonStats["slot"]
-					compareSubslot2 = ww_bareItemCache[compareBareLink2].nonStats["subslot"]
+					compareBareLink2 = itemReadModel.SplitItemLink(compareLink2)
+					compareSlot2 = itemReadModel.GetBareItemInfo(compareBareLink2).nonStats["slot"]
+					compareSubslot2 = itemReadModel.GetBareItemInfo(compareBareLink2).nonStats["subslot"]
 				end
 				compareMethod = WeightsWatcher.DetermineCompareMethod(currentSlot, compareSlot, compareSlot2, currentSubslot, compareSubslot, compareSubslot2)
 			end
@@ -66,7 +85,8 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 		local start, ttleft, origTextL, textL
 		local numUnweightedEffects = 0
 		-- Skip item name and "currently equipped"
-		if WeightsWatcherHiddenTooltipTextLeft1:GetText() == CURRENTLY_EQUIPPED then
+		local firstHiddenLine = WeightsWatcherHiddenTooltipTextLeft1
+		if firstHiddenLine and firstHiddenLine.GetText and firstHiddenLine:GetText() == CURRENTLY_EQUIPPED then
 			start = 3
 		else
 			start = 2
@@ -119,7 +139,7 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 				tooltip:AddLine(L["Use effects:"])
 				for _, useEffect in pairs(bareItemInfo.useEffects) do
 					tooltip:AddLine(string.format(L["DURATION_COOLDOWN_FORMAT"], useEffect.duration, useEffect.cooldown))
-					tooltip:AddLine(string.format(L["INDENTED_STRING_FORMAT"], "Stats:"))
+					tooltip:AddLine(string.format(L["INDENTED_STRING_FORMAT"], Localise("tooltip.stats-label")))
 					for stat, value in pairs(useEffect.stats) do
 						tooltip:AddDoubleLine(string.format(L["DOUBLY_INDENTED_STRING_FORMAT"], ww_statDisplayNames[stat]), value)
 					end
@@ -135,7 +155,7 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 				end
 			end
 
-			local itemInfo = ww_itemCache[link]
+			local itemInfo = itemReadModel.GetItemInfo(link)
 
 			if #(bareItemInfo.sockets) > 0 then
 				tooltip:AddLine(L["Sockets:"])
@@ -156,8 +176,8 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 					tooltip:AddLine(L["Gem Stats:"])
 					for _, gems in pairs(itemInfo.gemStats) do
 						for _, gem in ipairs(gems) do
-							tooltip:AddLine(string.format(L["GEM_NAME_COLOR_FORMAT"], ww_gemDisplayNames[gem[2]], ww_gemColorDisplayNames[gem[1]]))
-							for stat, value in pairs(gem[3]) do
+							tooltip:AddLine(string.format(L["GEM_NAME_COLOR_FORMAT"], gemDisplayName(gem[3]), ww_gemColorDisplayNames[gem[1]]))
+							for stat, value in pairs(gem[2]) do
 								tooltip:AddDoubleLine(string.format(L["DOUBLY_INDENTED_STRING_FORMAT"], ww_statDisplayNames[stat]), value)
 							end
 						end
@@ -167,38 +187,39 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 		end
 
 		if showWeights then
-			for _, class in ipairs(ww_charVars.activeWeights) do
-				if ww_vars.weightsList[class] then
-					for _, weight in pairs(ww_charVars.activeWeights[class]) do
-						if ww_vars.weightsList[class][weight] then
-							local currentScore = ww_weightCache[class][weight][link]
+			for _, class in ipairs(activeWeights) do
+				if weightScales[class] then
+					for _, weight in pairs(activeWeights[class]) do
+						local profileSettings = WeightsWatcher.Services and WeightsWatcher.Services.settings and WeightsWatcher.Services.settings:GetProfileDisplaySettings(class, weight)
+						if weightScales[class][weight] and (not profileSettings or profileSettings.showInTooltips) then
+							local currentScore = itemReadModel.GetWeightScore(class, weight, link)
 							local compareScore, compareScore2, compareBareScore, compareBareScore2
 							str = weight
-							if ww_vars.options.tooltip.showClassNames == "Always" or (ww_vars.options.tooltip.showClassNames == "Others" and class ~= WeightsWatcher.playerClass) then
+							if options.showClassNames == "Always" or ((options.showClassNames == "Others" or options.showClassNames == "Other Classes") and class ~= WeightsWatcher.playerClass) then
 								str = string.format(L["WEIGHT_CLASS_FORMAT"], str, ww_classDisplayNames[class])
 							end
 							if compareLink then
-								compareScore = ww_weightCache[class][weight][compareLink]
+								compareScore = itemReadModel.GetWeightScore(class, weight, compareLink)
 								if showIdealWeights and #(bareItemInfo.sockets) == 0 then
-									compareBareScore = ww_weightIdealCache[class][weight][compareBareLink].score
+									compareBareScore = itemReadModel.GetIdealItemState(class, weight, compareBareLink).score
 									if compareScore < compareBareScore then
 										compareScore = compareBareScore
 									end
 								end
 							end
 							if compareLink2 then
-								compareScore2 = ww_weightCache[class][weight][compareLink2]
+								compareScore2 = itemReadModel.GetWeightScore(class, weight, compareLink2)
 								if showIdealWeights and #(bareItemInfo.sockets) == 0 then
-									compareBareScore2 = ww_weightIdealCache[class][weight][compareBareLink2].score
+									compareBareScore2 = itemReadModel.GetIdealItemState(class, weight, compareBareLink2).score
 									if compareScore2 < compareBareScore2 then
 										compareScore2 = compareBareScore2
 									end
 								end
 							end
-							local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(link)
+							local _, _, _, _, _, _, _, _, equipLoc = Client.GetItemInfo(link)
 							local isPair = equipLoc == "INVTYPE_FINGER" or equipLoc == "INVTYPE_TRINKET"
 							local function displayComparison(label, includeEnchant)
-								local scale = ww_vars.weightsList[class][weight]
+								local scale = weightScales[class][weight]
 								local actual = currentScore
 								local first, second = compareScore, compareScore2
 								if includeEnchant and WeightsWatcher.EnchantWeight then
@@ -232,37 +253,37 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 									if requested then swaps, warnings = WeightsWatcher.SetSwapDeltas(link, class, weight, requested, includeEnchant) end
 								end
 								tooltip:AddDoubleLine(label, WeightsWatcher.FormatComparison(actual, comparisons, swaps))
-								if warnings then for _, warning in ipairs(warnings) do tooltip:AddLine((includeEnchant and "With enchants: " or "Without enchants: ")..warning, 1, 0.35, 0.2) end end
+								if warnings then for _, warning in ipairs(warnings) do tooltip:AddLine(Localise(includeEnchant and "tooltip.comparison.with-enchants" or "tooltip.comparison.without-enchants", { warning = warning }), 1, 0.35, 0.2) end end
 							end
 							displayComparison(str, false)
 							local firstRelevant = isPair or compareMethod == "1" or compareMethod == "both" or compareMethod == "worst"
 							local secondRelevant = isPair or compareMethod == "2" or compareMethod == "both" or compareMethod == "worst"
 							if WeightsWatcher.HasPermanentEnchant and (WeightsWatcher.HasPermanentEnchant(link) or (firstRelevant and WeightsWatcher.HasPermanentEnchant(compareLink)) or (secondRelevant and WeightsWatcher.HasPermanentEnchant(compareLink2))) then
-								displayComparison("  Total (with enchants):", true)
+								displayComparison(Localise("tooltip.total-with-enchants"), true)
 							end
 							if #(bareItemInfo.sockets) > 0 and showIdealWeights then
-								local currentScore = ww_weightIdealCache[class][weight][bareLink].score
+								local currentScore = itemReadModel.GetIdealItemState(class, weight, bareLink).score
 								local compareScore, compareScore2
 								if compareBareLink then
-									compareScore = ww_weightIdealCache[class][weight][compareBareLink].score
+									compareScore = itemReadModel.GetIdealItemState(class, weight, compareBareLink).score
 								end
 								if compareBareLink2 then
-									compareScore2 = ww_weightIdealCache[class][weight][compareBareLink2].score
+									compareScore2 = itemReadModel.GetIdealItemState(class, weight, compareBareLink2).score
 								end
 								compareScore = WeightsWatcher.ComputeDifference(compareMethod, compareScore, compareScore2, currentScore)
 								tooltip:AddDoubleLine(L["  Ideally-gemmed:"], string.format(WeightsWatcher.ColorizeDifferences(compareScore), currentScore, compareScore))
 								if showIdealGems then
-									gemStats = ww_weightIdealCache[class][weight][bareLink].gemStats
+									gemStats = itemReadModel.GetIdealItemState(class, weight, bareLink).gemStats
 									for _, gems in ipairs(gemStats) do
 										for i, gem in ipairs(gems) do
 											if #(gems) > 1 then
-												tooltip:AddDoubleLine(string.format(L["MULTIPLE_GEM_FORMAT"], i, #(gems), ww_gemDisplayNames[gem[2]], ww_gemColorDisplayNames[gem[1]]), " ")
+												tooltip:AddDoubleLine(string.format(L["MULTIPLE_GEM_FORMAT"], i, #(gems), gemDisplayName(gem[3]), ww_gemColorDisplayNames[gem[1]]), " ")
 												alternateGemsExist = true
 											else
-												tooltip:AddDoubleLine(string.format(L["SINGLE_GEM_FORMAT"], ww_gemDisplayNames[gem[2]], ww_gemColorDisplayNames[gem[1]]), " ")
+												tooltip:AddDoubleLine(string.format(L["SINGLE_GEM_FORMAT"], gemDisplayName(gem[3]), ww_gemColorDisplayNames[gem[1]]), " ")
 											end
 											if showIdealGemStats then
-												for stat, value in pairs(gem[3]) do
+												for stat, value in pairs(gem[2]) do
 													tooltip:AddDoubleLine(string.format(L["TREBLY_INDENTED_STRING_FORMAT"], ww_statDisplayNames[stat]), value)
 												end
 											end
@@ -279,41 +300,45 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 			end
 		end
 
-		if not ww_vars.options.tooltip.hideHints then
+		if not options.hideHints then
 			if showWeights then
-				if not ww_vars.options.tooltip.hideHints and #(bareItemInfo.sockets) > 0 then
+				if not options.hideHints and #(bareItemInfo.sockets) > 0 then
 					if not showIdealWeights then
-						if ww_vars.options.tooltip.showIdealWeights ~= "Never" then
-							tooltip:AddLine(string.format(L["IDEAL_WTS_HINT"], ww_vars.options.tooltip.showIdealWeights))
+						if options.showIdealWeights ~= "Never" then
+							tooltip:AddLine(string.format(L["IDEAL_WTS_HINT"], options.showIdealWeights))
 						end
 					elseif not showIdealGems then
-						if ww_vars.options.tooltip.showIdealGems ~= "Never" then
-							tooltip:AddLine(string.format(L["IDEAL_GEMS_HINT"], ww_vars.options.tooltip.showIdealGems))
+						if options.showIdealGems ~= "Never" then
+							tooltip:AddLine(string.format(L["IDEAL_GEMS_HINT"], options.showIdealGems))
 						end
 					else
 						if not showIdealGemStats then
-							if ww_vars.options.tooltip.showIdealGemStats ~= "Never" then
-								tooltip:AddLine(string.format(L["IDEAL_GEM_STATS_HINT"], ww_vars.options.tooltip.showIdealGemStats))
+							if options.showIdealGemStats ~= "Never" then
+								tooltip:AddLine(string.format(L["IDEAL_GEM_STATS_HINT"], options.showIdealGemStats))
 							end
 						end
 						if not showAlternateGems and alternateGemsExist then
-							if ww_vars.options.tooltip.showAlternateGems ~= "Never" then
-								tooltip:AddLine(string.format(L["IDEAL_ALT_GEMS_HINT"], ww_vars.options.tooltip.showAlternateGems))
+							if options.showAlternateGems ~= "Never" then
+								tooltip:AddLine(string.format(L["IDEAL_ALT_GEMS_HINT"], options.showAlternateGems))
 							end
 						end
 					end
 				end
-			elseif ww_vars.options.tooltip.showWeights ~= "Never" then
-				tooltip:AddLine(string.format(L["WTS_HINT"], ww_vars.options.tooltip.showWeights))
+			elseif options.showWeights ~= "Never" then
+				tooltip:AddLine(string.format(L["WTS_HINT"], options.showWeights))
 			end
 			if not showDebugInfo then
-				if ww_vars.options.tooltip.showDebugInfo ~= "Never" then
-					tooltip:AddLine(string.format(L["DEBUG_HINT"], ww_vars.options.tooltip.showDebugInfo))
+				if options.showDebugInfo ~= "Never" then
+					tooltip:AddLine(string.format(L["DEBUG_HINT"], options.showDebugInfo))
 				end
 			end
 		end
 
-		if WeightsWatcher.BestSetTooltip then WeightsWatcher.BestSetTooltip(tooltip, link) end
+		if WeightsWatcher.BestSetTooltipEntries then
+			for _, result in ipairs(WeightsWatcher.BestSetTooltipEntries(link)) do
+				tooltip:AddLine(Localise("results.tooltip.recommended-set", { profile = WeightsWatcher.FormatProfileName(result.class, result.name), slots = table.concat(result.slots, ", ") }), 0.3, 1, 0.3)
+			end
+		end
 		tooltip:Show()
 	end
 end

@@ -3,4 +3,6 @@
     <Script file="WeightRules.lua" />
     <Script file="ItemParser.lua" />
     <Script file="StatScoring.lua" />
+    <Script file="SetScoring.lua" />
+    <Script file="EquipmentRules.lua" />
 </Ui>

@@ -59,6 +59,9 @@ local function parseLineUnchecked(textL, textR, link)
 end
 
 function WeightsWatcher.parseLine(textL, textR, link)
+	if type(textL) ~= "string" then return nil, "tooltip-line-not-text" end
+	if textR ~= nil and type(textR) ~= "string" then return nil, "tooltip-right-line-not-text" end
+	if type(link) ~= "string" or link == "" then return nil, "item-link-not-text" end
 	local stats = parseLineUnchecked(textL, textR, link)
 
 	if not stats then
@@ -119,6 +122,7 @@ local function rangedConversions()
 end
 
 function WeightsWatcher.getItemStats(link)
+	if type(link) ~= "string" or link == "" then return nil, "item-link-not-text" end
 	local textL, textR, pattern, func, start
 	local normalStats, nonStats, socketList, socketBonusStat, useEffects, stackingEquipEffects = WeightsWatcher.newStatTable(), {}, {}, WeightsWatcher.newStatTable(), {}, {}
 
@@ -127,41 +131,32 @@ function WeightsWatcher.getItemStats(link)
 	WeightsWatcherHiddenTooltip:SetHyperlink(link)
 
 	-- Skip item name and "currently equipped"
-	if WeightsWatcherHiddenTooltipTextLeft1:GetText() == CURRENTLY_EQUIPPED then
+	local firstLeft = WeightsWatcherHiddenTooltipTextLeft1
+	if firstLeft and firstLeft.GetText and firstLeft:GetText() == CURRENTLY_EQUIPPED then
 		start = 3
 	else
 		start = 2
 	end
 
 	for i = start, WeightsWatcherHiddenTooltip:NumLines() do
-		textL = WeightsWatcher.preprocess(getglobal("WeightsWatcherHiddenTooltipTextLeft" .. i):GetText():lower())
-		textR = getglobal("WeightsWatcherHiddenTooltipTextRight" .. i):GetText()
-		if textR then
-			textR = textR:lower()
-		end
-
-		local stats = WeightsWatcher.parseLine(textL, textR, link)
-		if stats then
-			if stats.stats then
-				normalStats = normalStats + stats.stats
-			end
-			if stats.info then
-				for name, value in pairs(stats.info) do
-					nonStats[name] = value
+		local leftFrame = getglobal("WeightsWatcherHiddenTooltipTextLeft" .. i)
+		local rawTextL = leftFrame and leftFrame.GetText and leftFrame:GetText()
+		if type(rawTextL) == "string" then
+			textL = WeightsWatcher.preprocess(rawTextL:lower())
+			local rightFrame = getglobal("WeightsWatcherHiddenTooltipTextRight" .. i)
+			local rawTextR = rightFrame and rightFrame.GetText and rightFrame:GetText()
+			textR = type(rawTextR) == "string" and rawTextR:lower() or nil
+			local stats = WeightsWatcher.parseLine(textL, textR, link)
+			if stats then
+				if stats.stats then normalStats = normalStats + stats.stats end
+				if stats.info then
+					for name, value in pairs(stats.info) do nonStats[name] = value end
 				end
-			end
-			if stats.socket then
-				table.insert(socketList, stats.socket)
-			end
-			if stats.socketBonusStat then
-				socketBonusStat = socketBonusStat + stats.socketBonusStat
-			end
-			if stats.useEffect then
-				table.insert(useEffects, stats.useEffect)
-			end
-			if stats.stackingEquipEffects then
-				for _, effect in ipairs(stats.stackingEquipEffects) do
-					table.insert(stackingEquipEffects, effect)
+				if stats.socket then table.insert(socketList, stats.socket) end
+				if stats.socketBonusStat then socketBonusStat = socketBonusStat + stats.socketBonusStat end
+				if stats.useEffect then table.insert(useEffects, stats.useEffect) end
+				if stats.stackingEquipEffects then
+					for _, effect in ipairs(stats.stackingEquipEffects) do table.insert(stackingEquipEffects, effect) end
 				end
 			end
 		end

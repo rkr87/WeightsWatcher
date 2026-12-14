@@ -1,5 +1,4 @@
-<!-- Reusable presentation widgets and their local assets. -->
+<!-- Reusable presentation widgets. -->
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <Include file="..\..\..\Fonts\Load.xml" />
     <Script file="Theme.lua" />
 </Ui>

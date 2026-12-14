@@ -1,3 +1,6 @@
-<!-- Data/Client layer manifest. -->
+<!-- Client-state read models isolate live character, item, and bank APIs. -->
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="ClientState.lua" />
+    <Script file="ItemCacheService.lua" />
+    <Script file="ItemReadModel.lua" />
 </Ui>

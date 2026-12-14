@@ -1,0 +1,5 @@
+<!-- English fallback application messages and dropdown labels. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="base.lua" />
+    <Script file="dropdown-options.lua" />
+</Ui>

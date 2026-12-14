@@ -2,11 +2,15 @@ local addonName, private = ...
 local ns = type(private) == "table" and private or _G.WeightsWatcherPrivate
 setfenv(1, ns)
 
+function WeightsWatcher.CreateMainWindow()
+ if WWMainWindow then return WWMainWindow end
+
 -- Unified PrioCast-inspired shell for settings, weights/targets and set recommendations.
 local UI=WeightsWatcher.UITheme
 local theme=UI.theme
 local main=CreateFrame('Frame','WWMainWindow',UIParent)
 main:SetWidth(940); main:SetHeight(690); main:SetFrameStrata('DIALOG'); main:SetMovable(true); main:EnableMouse(true)
+main:SetResizable(true); main:SetMinResize(MAIN_WINDOW_MIN_WIDTH,MAIN_WINDOW_MIN_HEIGHT); main:SetMaxResize(MAIN_WINDOW_MAX_WIDTH,MAIN_WINDOW_MAX_HEIGHT)
 if main.SetClampedToScreen then main:SetClampedToScreen(true) end
 main:SetPoint('CENTER')
 UI.StylePanel(main,theme.bg,theme.border)
@@ -27,6 +31,23 @@ titlebar:SetScript('OnDragStart',function() main:StartMoving() end); titlebar:Se
 local title=fontString(titlebar,'LEFT',titlebar,'LEFT',12,0,18,true,theme.accent,'LEFT')
 title:SetText(Localise('window.title'))
 local close=UI.CreateCloseButton(titlebar,'WWMainWindowCloseButton'); close:SetPoint('RIGHT',titlebar,'RIGHT',-7,0)
+local resizeGrip=CreateFrame('Button','WWMainWindowResizeGrip',main)
+resizeGrip:SetSize(18,18); resizeGrip:SetPoint('BOTTOMRIGHT',main,'BOTTOMRIGHT',-2,2)
+local gripLines={}
+for index=1,3 do
+ local line=resizeGrip:CreateTexture(nil,'OVERLAY')
+ line:SetTexture('Interface\\Buttons\\WHITE8x8')
+ line:SetSize(2,7)
+ line:SetPoint('BOTTOMRIGHT',resizeGrip,'BOTTOMRIGHT',-3-(index-1)*4,3)
+ line:SetRotation(math.pi/4)
+ line:SetVertexColor(theme.muted[1],theme.muted[2],theme.muted[3],0.9)
+ gripLines[index]=line
+end
+resizeGrip:SetScript('OnMouseDown',function(_,button) if button=='LeftButton' then main:StartSizing('BOTTOMRIGHT') end end)
+resizeGrip:SetScript('OnMouseUp',function() main:StopMovingOrSizing() end)
+main:SetScript('OnMouseUp',function() main:StopMovingOrSizing() end)
+resizeGrip:SetScript('OnEnter',function() for _,line in ipairs(gripLines) do line:SetVertexColor(theme.accentHover[1],theme.accentHover[2],theme.accentHover[3],1) end end)
+resizeGrip:SetScript('OnLeave',function() for _,line in ipairs(gripLines) do line:SetVertexColor(theme.muted[1],theme.muted[2],theme.muted[3],0.9) end end)
 local tabs={}
 local names={{'config',Localise('window.configuration')},{'weights',Localise('window.weights')},{'set',Localise('window.recommended')}}
 for index,entry in ipairs(names) do
@@ -36,13 +57,9 @@ for index,entry in ipairs(names) do
  button:SetScript('OnClick',function() WeightsWatcher.SelectMainWindowTab(key) end)
  tabs[key]=button
 end
-local context=CreateFrame('Frame',nil,main)
-context:SetPoint('TOPLEFT',main,'TOPLEFT',12,-76); context:SetPoint('TOPRIGHT',main,'TOPRIGHT',-12,-76); context:SetHeight(29)
-UI.StylePanel(context,theme.bg2,theme.border)
-local contextText=fontString(context,'LEFT',context,'LEFT',10,0,12,false,theme.text,'LEFT')
 local statusFooter=fontString(main,'BOTTOMLEFT',main,'BOTTOMLEFT',14,8,10,false,theme.muted,'LEFT')
 local pageArea=CreateFrame('Frame','WWMainPageArea',main)
-pageArea:SetPoint('TOPLEFT',main,'TOPLEFT',12,-110); pageArea:SetPoint('BOTTOMRIGHT',main,'BOTTOMRIGHT',-12,70)
+pageArea:SetPoint('TOPLEFT',main,'TOPLEFT',12,-76); pageArea:SetPoint('BOTTOMRIGHT',main,'BOTTOMRIGHT',-12,70)
 UI.StylePanel(pageArea,{0.07,0.07,0.07,0.92},theme.border)
 if ww_config then ww_config:Hide() end
 if ww_weights then ww_weights:Hide() end
@@ -58,13 +75,58 @@ local sticky=CreateFrame('Frame','WWMainStickySummary',main)
 sticky:Hide()
 sticky:SetPoint('BOTTOMLEFT',main,'BOTTOMLEFT',12,27); sticky:SetPoint('BOTTOMRIGHT',main,'BOTTOMRIGHT',-12,27); sticky:SetHeight(34)
 local metrics={}
-local labels={Localise('window.metric.score'),Localise('window.metric.hit'),Localise('window.metric.expertise'),Localise('window.metric.targets')}
+local labels={Localise('window.metric.score'),Localise('window.metric.targets')}
+local targetsTile
 for i,label in ipairs(labels) do
- local tile=CreateFrame('Frame',nil,sticky); tile:SetSize(125,32); tile:SetPoint('LEFT',sticky,'LEFT',(i-1)*132,0)
+ local tile=CreateFrame('Frame',nil,sticky); tile:SetSize(i==1 and 145 or 175,32); tile:SetPoint('LEFT',sticky,'LEFT',i==1 and 0 or 152,0)
  UI.StylePanel(tile,theme.bg2,theme.border)
  local name=fontString(tile,'LEFT',tile,'LEFT',6,0,10,true,theme.muted,'LEFT'); name:SetText(label)
  local value=fontString(tile,'RIGHT',tile,'RIGHT',-6,0,13,true,theme.white,'RIGHT'); value:SetText('—')
- metrics[i]={name=name,value=value}
+ metrics[i]={name=name,value=value,tile=tile}
+ if i==2 then targetsTile=tile end
+end
+local targetLabelKeys={hit='targets.hit',spellhit='targets.spellhit',rangedhit='targets.rangedhit',expertise='targets.expertise',arp='targets.arp',defense='targets.defense',priority='targets.priority'}
+local currentSummary
+if targetsTile then
+ targetsTile:EnableMouse(true)
+ targetsTile:SetScript('OnEnter',function(self)
+  if not currentSummary then return end
+  GameTooltip:SetOwner(self,'ANCHOR_TOP')
+  GameTooltip:SetText(Localise('window.metric.targets'),theme.accent[1],theme.accent[2],theme.accent[3])
+  local keys={}; for key,cap in pairs(currentSummary.caps or {}) do if type(cap)=='number' and cap>0 then keys[#keys+1]=key end end
+  table.sort(keys)
+  if #keys==0 then GameTooltip:AddLine(Localise('window.no-caps'),theme.muted[1],theme.muted[2],theme.muted[3]) end
+  for _,key in ipairs(keys) do
+   local cap=currentSummary.caps[key]
+   local achieved=(currentSummary.totals or {})[key] or 0
+   local color=achieved>=cap and theme.success or {0.90,0.70,0.20}
+   GameTooltip:AddDoubleLine(Localise(targetLabelKeys[key] or key),string.format('%.0f / %.0f',achieved,cap),theme.text[1],theme.text[2],theme.text[3],color[1],color[2],color[3])
+  end
+  GameTooltip:Show()
+ end)
+ targetsTile:SetScript('OnLeave',function() GameTooltip:Hide() end)
+end
+local scoreTile=metrics[1] and metrics[1].tile
+if scoreTile then
+ scoreTile:EnableMouse(true)
+ scoreTile:SetScript('OnEnter',function(self)
+  if not currentSummary or WeightsWatcher.searchRunning then return end
+  GameTooltip:SetOwner(self,'ANCHOR_TOP')
+  GameTooltip:SetText(Localise('window.metric.score-by-slot'),theme.accent[1],theme.accent[2],theme.accent[3])
+  GameTooltip:AddLine(Localise('window.metric.score-by-slot-note'),theme.muted[1],theme.muted[2],theme.muted[3],true)
+  local shown=0
+  for _,row in ipairs(currentSummary.items or {}) do
+   local delta=tonumber(row.scoreDelta) or 0
+   if math.abs(delta)>0.005 then
+    local color=delta>0 and theme.success or theme.error
+    GameTooltip:AddDoubleLine(row.slot or '',string.format('%+.2f',delta),theme.text[1],theme.text[2],theme.text[3],color[1],color[2],color[3])
+    shown=shown+1
+   end
+  end
+  if shown==0 then GameTooltip:AddLine(Localise('window.metric.no-slot-changes'),theme.muted[1],theme.muted[2],theme.muted[3]) end
+  GameTooltip:Show()
+ end)
+ scoreTile:SetScript('OnLeave',function() GameTooltip:Hide() end)
 end
 local recalc=UI.CreateButton(sticky,'WWMainRecalculateButton',Localise('window.recalculate'),104,25,false)
 recalc:SetPoint('RIGHT',sticky,'RIGHT',-116,0); recalc:SetScript('OnClick',function() WeightsWatcher.BestSet() end)
@@ -86,23 +148,22 @@ function WeightsWatcher.RefreshMainWindowSummary(result)
   metrics[index].value:SetText(text or '—')
   local c=color or theme.white; metrics[index].value:SetTextColor(c[1],c[2],c[3])
  end
+ currentSummary=result
  if not result then
-  setValue(1,WeightsWatcher.searchRunning and 'Searching…' or '—',WeightsWatcher.searchRunning and theme.accent or theme.muted)
-  setValue(2,'—',theme.muted); setValue(3,'—',theme.muted); setValue(4,'—',theme.muted); return
+  setValue(1,WeightsWatcher.searchRunning and Localise('set.search.short') or '—',WeightsWatcher.searchRunning and theme.accent or theme.muted)
+  setValue(2,'—',theme.muted)
+  return
  end
- local score=WeightsWatcher.searchRunning and 'Searching…' or string.format('%+.2f',result.delta or 0)
+ local score=WeightsWatcher.searchRunning and Localise('set.search.short') or string.format('%+.2f',result.delta or 0)
  setValue(1,score,WeightsWatcher.searchRunning and theme.accent or theme.white)
- local function rating(key)
-  local cap=(result.caps or {})[key] or 0
-  if cap<=0 then return Localise('window.no-target'),theme.muted end
-  local value=(result.totals or {})[key] or 0
-  return string.format('%.0f / %.0f',value,cap),value>=cap and theme.success or {0.90,0.70,0.20}
- end
- local hit,hitColor=rating('hit'); setValue(2,hit,hitColor)
- local expertise,expertiseColor=rating('expertise'); setValue(3,expertise,expertiseColor)
  local total,met=0,0
- for key,cap in pairs(result.caps or {}) do if cap>0 then total=total+1; if ((result.totals or {})[key] or 0)>=cap then met=met+1 end end end
- setValue(4,total>0 and string.format('%d / %d',met,total) or Localise('window.no-caps'),total>0 and met==total and theme.success or theme.white)
+ for key,cap in pairs(result.caps or {}) do
+  if type(cap)=='number' and cap>0 then
+   total=total+1
+   if ((result.totals or {})[key] or 0)>=cap then met=met+1 end
+  end
+ end
+ setValue(2,total>0 and string.format('%d / %d',met,total) or Localise('window.no-caps'),total>0 and met==total and theme.success or theme.white)
 end
 local currentTab
 local function applyTab(key)
@@ -149,15 +210,22 @@ if UISpecialFrames then
  end
  table.insert(UISpecialFrames,'WWMainWindow')
 end
-local function updateContext()
- local character=UnitName and UnitName('player') or 'Character'
- local class; if UnitClass then local _,className=UnitClass('player'); class=className end
- local _,profile=WeightsWatcher.Services.settings:GetCurrentScale()
- contextText:SetText(Localise('window.context',{character=character or 'Character',class=class or '',profile=profile or ''}))
-end
-main:SetScript('OnShow', updateContext)
-WeightsWatcher.UpdateMainWindowContext = updateContext
+local sizeApplied=false
+local settings=WeightsWatcher.Services and WeightsWatcher.Services.settings
+main:SetScript('OnShow',function()
+ if sizeApplied or not settings or not settings.GetWindowSize then return end
+ local size=settings.GetWindowSize()
+ if type(size)=='table' and type(size.width)=='number' and type(size.height)=='number' then
+  main:SetSize(math.max(MAIN_WINDOW_MIN_WIDTH,math.min(MAIN_WINDOW_MAX_WIDTH,size.width)),math.max(MAIN_WINDOW_MIN_HEIGHT,math.min(MAIN_WINDOW_MAX_HEIGHT,size.height)))
+ end
+ sizeApplied=true
+end)
+main:SetScript('OnSizeChanged',function(_,width,height)
+ if settings and settings.SaveWindowSize and width>=MAIN_WINDOW_MIN_WIDTH and height>=MAIN_WINDOW_MIN_HEIGHT then settings.SaveWindowSize(width,height) end
+end)
 function WeightsWatcher.MainWindowTab() return currentTab end
 for key,page in pairs(pageFrames) do if page then page:Hide() end; UI.SetButtonActive(tabs[key],key=='weights') end
 currentTab='weights'; main.activeTab='weights'
 WeightsWatcher.SetMainWindowStatus('WeightsWatcher · set-aware optimizer')
+ return main
+end

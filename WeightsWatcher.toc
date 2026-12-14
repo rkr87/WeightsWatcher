@@ -10,6 +10,4 @@
 ## X-Compatible-With: 40000
 ## X-License: GPLv2
 
-Platform\Addon.lua
-Init.lua
 Load.xml

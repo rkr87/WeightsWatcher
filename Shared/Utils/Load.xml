@@ -1,4 +1,4 @@
-<!-- Shared/Utils layer manifest. -->
+<!-- Shared utility primitives and language-neutral text registry. -->
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <Script file="Localise.lua" />
+    <Script file="TextDictionary.lua" />
 </Ui>

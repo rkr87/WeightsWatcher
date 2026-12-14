@@ -4,11 +4,13 @@ setfenv(1, ns)
 
 local UI = WeightsWatcher.UITheme
 local currentClass, currentName, fields, targetFields, status
+local drawScale, saveScale
 
 local function makeLabel(parent, text, size, color)
 	local font = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	UI.ThemeFont(font, size or 13, false)
 	font:SetTextColor(unpack(color or UI.theme.text))
+	font:SetJustifyH("LEFT")
 	font:SetText(text)
 	return font
 end
@@ -26,8 +28,9 @@ local function statGroups(scale)
 			end
 		end
 	end
-	for _, category in ipairs(ww_trackedStats or {}) do
-		local tree = ww_trackedStats[category]
+	local catalogue = WeightsWatcher.Services.presentationData.GetTrackedStats()
+	for _, category in ipairs(catalogue) do
+		local tree = catalogue[category]
 		if type(tree) == "table" then
 			local group = { name = category, stats = {} }
 			walk(tree, group)
@@ -40,7 +43,7 @@ local function statGroups(scale)
 	end
 	if #extra > 0 then
 		table.sort(extra)
-		groups[#groups + 1] = { name = "Other", stats = extra }
+		groups[#groups + 1] = { name = Localise("weights.category.other"), stats = extra }
 	end
 	return groups
 end
@@ -55,38 +58,88 @@ function WeightsWatcher.CreateWeightsPage(parent)
 	local top = CreateFrame("Frame", nil, page)
 	top:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -14)
 	top:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -14)
-	top:SetHeight(48)
+	top:SetHeight(54)
 	UI.StylePanel(top, UI.theme.bg2, UI.theme.border)
 	local profileLabel = makeLabel(top, Localise("weights.profile"), 12, UI.theme.muted)
 	profileLabel:SetPoint("LEFT", top, "LEFT", 10, 0)
-	local profileName = makeLabel(top, "", 14, UI.theme.accent)
-	profileName:SetPoint("LEFT", profileLabel, "RIGHT", 12, 0)
-	local previous = UI.CreateButton(top, nil, "‹", 32, 28, false)
-	previous:SetPoint("RIGHT", top, "RIGHT", -48, 0)
-	local next = UI.CreateButton(top, nil, "›", 32, 28, false)
-	next:SetPoint("RIGHT", top, "RIGHT", -8, 0)
+	local profileButton = UI.CreateButton(top, "WWProfileDropdownButton", "", 205, 30, false)
+	profileButton:SetPoint("LEFT", profileLabel, "RIGHT", 8, 0)
+	local createButton = UI.CreateButton(top, "WWCreateProfileButton", Localise("weights.new-profile"), 112, 30, false)
+	createButton:SetPoint("RIGHT", top, "RIGHT", -8, 0)
+	local function profileFlag(key, labelKey, width, relative, x)
+		local button = CreateFrame("Button", nil, top)
+		button:SetSize(width, 24); button:SetPoint("LEFT", relative, "RIGHT", x, 0)
+		local box = CreateFrame("Frame", nil, button); box:SetSize(14, 14); box:SetPoint("LEFT", button, "LEFT", 1, 0)
+		local enabledFill = UI.theme.success
+		local disabledFill = { 0.34, 0.36, 0.36, 1 }
+		UI.StylePanel(box, disabledFill, UI.theme.border)
+		local label = makeLabel(button, Localise(labelKey), 11, UI.theme.text); label:SetPoint("LEFT", box, "RIGHT", 6, 0); label:SetPoint("RIGHT", button, "RIGHT", -2, 0)
+		local function refresh()
+			local flags = currentClass and currentName and WeightsWatcher.Services.settings:GetProfileDisplaySettings(currentClass, currentName)
+			local enabled = flags and flags[key] ~= false or false
+			UI.StylePanel(box, enabled and enabledFill or disabledFill, enabled and UI.theme.accent or UI.theme.border)
+		end
+		button:SetScript("OnClick", function()
+			if not currentClass or not currentName then return end
+			local flags = WeightsWatcher.Services.settings:GetProfileDisplaySettings(currentClass, currentName)
+			WeightsWatcher.Services.settings:SaveProfileDisplaySetting(currentClass, currentName, key, not flags[key])
+			refresh()
+		end)
+		return refresh, button
+	end
+	local refreshSetFlag, setFlagButton = profileFlag("includeInSet", "weights.include-in-set", 174, profileButton, 12)
+	local refreshTooltipFlag = profileFlag("showInTooltips", "weights.show-in-tooltips", 182, setFlagButton, 4)
+
+	local profileMenu = CreateFrame("Frame", "WWProfileDropdownMenu", page)
+	profileMenu:SetWidth(250)
+	profileMenu:SetFrameStrata("DIALOG")
+	if page.GetFrameLevel and profileMenu.SetFrameLevel then
+		local level = page:GetFrameLevel()
+		if type(level) == "number" then profileMenu:SetFrameLevel(level + 20) end
+	end
+	UI.StylePanel(profileMenu, UI.theme.bg2, UI.theme.accent)
+	profileMenu:SetPoint("TOPLEFT", profileButton, "BOTTOMLEFT", 0, 0)
+	profileMenu:Hide()
+	local menuRows = {}
+	local newProfilePanel = CreateFrame("Frame", nil, page)
+	newProfilePanel:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -70)
+	newProfilePanel:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -42)
+	newProfilePanel:SetHeight(42)
+	UI.StylePanel(newProfilePanel, UI.theme.bg2, UI.theme.accent)
+	newProfilePanel:Hide()
+	local profileNameLabel = makeLabel(newProfilePanel, Localise("weights.profile-name-label"), 12, UI.theme.muted)
+	profileNameLabel:SetPoint("LEFT", newProfilePanel, "LEFT", 8, 0)
+	local profileNameInput = CreateFrame("EditBox", "WWNewProfileName", newProfilePanel)
+	profileNameInput:SetSize(250, 27)
+	profileNameInput:SetPoint("LEFT", profileNameLabel, "RIGHT", 8, 0)
+	profileNameInput:SetAutoFocus(false)
+	profileNameInput:SetTextInsets(6, 6, 0, 0)
+	UI.ThemeFont(profileNameInput, 13, false)
+	UI.StylePanel(profileNameInput, UI.theme.bg3, UI.theme.border)
+	local confirmProfile = UI.CreateButton(newProfilePanel, "WWConfirmCreateProfile", Localise("weights.create-profile"), 104, 27, true)
+	confirmProfile:SetPoint("RIGHT", newProfilePanel, "RIGHT", -8, 0)
+	local cancelProfile = UI.CreateButton(newProfilePanel, nil, Localise("weights.cancel-profile"), 84, 27, false)
+	cancelProfile:SetPoint("RIGHT", confirmProfile, "LEFT", -6, 0)
 
 	local viewport = CreateFrame("ScrollFrame", "WWWeightScrollFrame", page)
-	viewport:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -74)
-	viewport:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -44, 58)
+	viewport:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -78)
+	viewport:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -42, 58)
 	local content = CreateFrame("Frame", nil, viewport)
 	content:SetWidth(840)
 	content:SetHeight(1)
 	viewport:SetScrollChild(content)
-	local up = UI.CreateButton(page, nil, "▲", 26, 26, false)
-	up:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, -78)
-	local down = UI.CreateButton(page, nil, "▼", 26, 26, false)
-	down:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -12, 62)
-	up:SetScript("OnClick", function() viewport:SetVerticalScroll(math.max(0, viewport:GetVerticalScroll() - 100)) end)
-	down:SetScript("OnClick", function()
-		local max = math.max(0, content:GetHeight() - viewport:GetHeight())
-		viewport:SetVerticalScroll(math.min(max, viewport:GetVerticalScroll() + 100))
+	local weightScrollBar, refreshWeightScroll = UI.CreateVerticalScrollBar(page, viewport, content)
+	local function showCreateProfile(show)
+		if show then newProfilePanel:Show(); profileNameInput:SetText(""); viewport:ClearAllPoints(); viewport:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -120)
+		else newProfilePanel:Hide(); viewport:ClearAllPoints(); viewport:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -78) end
+		viewport:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -42, 58)
+		refreshWeightScroll()
+	end
+	createButton:SetScript("OnClick", function()
+		if profileMenu:IsShown() then profileMenu:Hide() end
+		showCreateProfile(not newProfilePanel:IsShown())
 	end)
-	viewport:EnableMouseWheel(true)
-	viewport:SetScript("OnMouseWheel", function(_, delta)
-		local max = math.max(0, content:GetHeight() - viewport:GetHeight())
-		viewport:SetVerticalScroll(math.max(0, math.min(max, viewport:GetVerticalScroll() - delta * 48)))
-	end)
+	cancelProfile:SetScript("OnClick", function() showCreateProfile(false) end)
 
 	status = makeLabel(page, "", 11, UI.theme.muted)
 	status:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 18, 21)
@@ -101,35 +154,37 @@ function WeightsWatcher.CreateWeightsPage(parent)
 		fields = {}
 		targetFields = {}
 	end
-	local function drawScale()
+	drawScale = function()
 		clearRows()
 		local class, name, scale = selectedScale()
 		currentClass, currentName = class, name
-		profileName:SetText(name or "—")
-		if not scale then content:SetHeight(1); setStatus("weights.empty"); return end
+		profileButton:SetText(name or Localise("weights.no-profile"))
+		refreshSetFlag(); refreshTooltipFlag()
+		if not scale then content:SetHeight(1); refreshWeightScroll(); setStatus("weights.empty"); return end
 		local groups, y = statGroups(scale), -8
+		local columnWidth = math.max(190, (content:GetWidth() - 40) / 3)
 		for _, group in ipairs(groups) do
 			local title = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 			title:SetPoint("TOPLEFT", content, "TOPLEFT", 10, y)
 			UI.ThemeFont(title, 13, true)
 			title:SetTextColor(unpack(UI.theme.accent))
-			title:SetText(ww_localization[group.name] or group.name)
+			title:SetText(Localise(group.name))
 			y = y - 27
 			for index, stat in ipairs(group.stats) do
-				local column = (index - 1) % 2
-				local line = math.floor((index - 1) / 2)
+				local column = (index - 1) % 3
+				local line = math.floor((index - 1) / 3)
 				local rowY = y - line * 30
 				local label = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-				label:SetPoint("TOPLEFT", content, "TOPLEFT", 16 + column * 405, rowY)
-				label:SetWidth(260)
+				label:SetPoint("TOPLEFT", content, "TOPLEFT", 16 + column * columnWidth, rowY)
+				label:SetWidth(columnWidth - 112)
+				label:SetJustifyH("LEFT")
 				UI.ThemeFont(label, 12, false)
 				label:SetTextColor(unpack(UI.theme.text))
-				label:SetText(ww_localization[stat] or stat)
+				label:SetText(Localise(stat))
 				local input = CreateFrame("EditBox", nil, content)
-				input:SetSize(96, 22)
-				input:SetPoint("TOPLEFT", content, "TOPLEFT", 286 + column * 405, rowY + 4)
+				input:SetSize(82, 22)
+				input:SetPoint("TOPLEFT", content, "TOPLEFT", columnWidth - 92 + column * columnWidth, rowY + 4)
 				input:SetAutoFocus(false)
-				input:SetMaxLetters(16)
 				input:SetJustifyH("RIGHT")
 				input:SetText(tostring(scale[stat] or 0))
 				UI.ThemeFont(input, 12, false)
@@ -137,7 +192,7 @@ function WeightsWatcher.CreateWeightsPage(parent)
 				input:SetTextInsets(5, 5, 0, 0)
 				fields[stat] = input
 			end
-			y = y - math.ceil(#group.stats / 2) * 30 - 8
+			y = y - math.ceil(#group.stats / 3) * 30 - 8
 		end
 		local targetTitle = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		targetTitle:SetPoint("TOPLEFT", content, "TOPLEFT", 10, y)
@@ -153,76 +208,99 @@ function WeightsWatcher.CreateWeightsPage(parent)
 		}
 		local profile = WeightsWatcher.Services.settings:GetTargets(class, name) or { caps = {}, priority = 0 }
 		for index, target in ipairs(targetLabels) do
-			local column = (index - 1) % 2
-			local line = math.floor((index - 1) / 2)
+			local column = (index - 1) % 3
+			local line = math.floor((index - 1) / 3)
 			local rowY = y - line * 30
 			local label = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-			label:SetPoint("TOPLEFT", content, "TOPLEFT", 16 + column * 405, rowY)
-			label:SetWidth(260)
+			label:SetPoint("TOPLEFT", content, "TOPLEFT", 16 + column * columnWidth, rowY)
+			label:SetWidth(columnWidth - 112)
+			label:SetJustifyH("LEFT")
 			UI.ThemeFont(label, 12, false)
 			label:SetTextColor(unpack(UI.theme.text))
 			label:SetText(Localise(target[2]))
 			local input = CreateFrame("EditBox", nil, content)
-			input:SetSize(96, 22)
-			input:SetPoint("TOPLEFT", content, "TOPLEFT", 286 + column * 405, rowY + 4)
-			input:SetAutoFocus(false); input:SetMaxLetters(16); input:SetJustifyH("RIGHT")
+			input:SetSize(82, 22)
+			input:SetPoint("TOPLEFT", content, "TOPLEFT", columnWidth - 92 + column * columnWidth, rowY + 4)
+			input:SetAutoFocus(false); input:SetJustifyH("RIGHT")
 			local value = target[1] == "priority" and (profile.priority or 0) or (profile.caps[target[1]] or 0)
 			input:SetText(tostring(value)); UI.ThemeFont(input, 12, false)
 			UI.StylePanel(input, UI.theme.bg3, UI.theme.border); input:SetTextInsets(5, 5, 0, 0)
 			targetFields[target[1]] = input
 		end
-		y = y - math.ceil(#targetLabels / 2) * 30 - 8
+		y = y - math.ceil(#targetLabels / 3) * 30 - 8
 		content:SetHeight(math.max(1, -y + 8))
 		viewport:SetVerticalScroll(0)
+		refreshWeightScroll()
 		setStatus(nil)
 	end
-	local function saveScale()
+	saveScale = function()
 		if not currentClass or not currentName then return false end
-		local values = {}
-		for stat, input in pairs(fields) do
-			local value, reason = WeightRules.ParseNumber(input:GetText())
-			if not value then setStatus("weights.invalid"); input:SetFocus(); return false, reason end
-			values[stat] = value
+		local rawWeights, rawTargets = {}, {}
+		for stat, input in pairs(fields) do rawWeights[stat] = input:GetText() end
+		for key, input in pairs(targetFields or {}) do rawTargets[key] = input:GetText() end
+		local ok, err = WeightsWatcher.Services.settings:SaveProfileInputs(currentClass, currentName, rawWeights, rawTargets)
+		if not ok then
+			setStatus(err and err.localisationKey or "weights.invalid")
+			local inputs = err and err.section == "target" and targetFields or fields
+			local input = err and err.field and inputs and inputs[err.field]
+			if input then input:SetFocus() end
+			return false, err and err.code
 		end
-		local targets = {}
-		for key, input in pairs(targetFields or {}) do
-			local value, reason = WeightRules.ParseNumber(input:GetText())
-			if not value or value < 0 then setStatus("targets.invalid"); input:SetFocus(); return false, reason end
-			targets[key] = value
-		end
-		local ok, err = WeightsWatcher.Services.settings:SaveScale(currentClass, currentName, values)
-		if not ok then setStatus(err and err.localisationKey or "weights.invalid"); return false end
-		ok, err = WeightsWatcher.Services.settings:SaveTargets(currentClass, currentName, targets)
-		if not ok then setStatus(err and err.localisationKey or "targets.invalid"); return false end
 		setStatus("targets.saved", { profile = currentName })
 		return true
 	end
-	local function cycleProfile(direction)
+	local function refreshProfileMenu()
+		for _, child in ipairs(menuRows) do child:Hide(); child:SetParent(nil) end
+		menuRows = {}
 		local class = WeightsWatcher.playerClass
 		local names = WeightsWatcher.Services.settings:GetScaleNames(class)
-		if #names == 0 then return end
-		local _, selected = selectedScale()
-		local index = 1
-		for i, name in ipairs(names) do if name == selected then index = i; break end end
-		local target = ((index - 1 + direction) % #names) + 1
-		if currentName and not saveScale() then return end
-		WeightsWatcher.SetSelectedScale(names[target])
-		drawScale()
-		if WeightsWatcher.UpdateMainWindowContext then WeightsWatcher.UpdateMainWindowContext() end
+		profileMenu:SetHeight(math.max(30, #names * 28 + 8))
+		local _, selectedName = selectedScale()
+		profileButton:SetText(selectedName or Localise("weights.no-profile"))
+		for index, name in ipairs(names) do
+			local entry = UI.CreateButton(profileMenu, nil, name, 240, 26, name == selectedName)
+			entry:SetPoint("TOPLEFT", profileMenu, "TOPLEFT", 5, -4 - (index - 1) * 28)
+			entry:SetPoint("TOPRIGHT", profileMenu, "TOPRIGHT", -5, -4 - (index - 1) * 28)
+			entry:SetScript("OnClick", function()
+				if name ~= currentName and currentName and not saveScale() then return end
+				WeightsWatcher.SetSelectedScale(name)
+				profileMenu:Hide()
+				drawScale()
+				refreshProfileMenu()
+			end)
+			menuRows[#menuRows + 1] = entry
+		end
 	end
-	previous:SetScript("OnClick", function() cycleProfile(-1) end)
-	next:SetScript("OnClick", function() cycleProfile(1) end)
+	profileButton:SetScript("OnClick", function()
+		refreshProfileMenu()
+		if profileMenu:IsShown() then profileMenu:Hide() else profileMenu:Show() end
+	end)
+	local function createProfile()
+		local name = profileNameInput:GetText() or ""
+		if currentName and not saveScale() then return end
+		local ok, profileName = WeightsWatcher.Services.settings:CreateProfile(WeightsWatcher.playerClass, name, currentName)
+		if not ok then setStatus(profileName and profileName.localisationKey or "weights.profile-name-invalid"); return end
+		WeightsWatcher.SetSelectedScale(profileName)
+		showCreateProfile(false)
+		drawScale()
+		refreshProfileMenu()
+		setStatus("weights.profile-created", { profile = currentName })
+	end
+	confirmProfile:SetScript("OnClick", createProfile)
+	profileNameInput:SetScript("OnEnterPressed", function(self) createProfile(); self:ClearFocus() end)
 	save:SetScript("OnClick", saveScale)
 	page:SetScript("OnShow", function()
 		if WeightsWatcher.Services and WeightsWatcher.Services.settings then
-			content:SetWidth(math.max(400, page:GetWidth() - 80))
+			content:SetWidth(math.max(400, page:GetWidth() - 72))
 			drawScale()
+			refreshProfileMenu()
 		end
 	end)
 	page:SetScript("OnSizeChanged", function()
 		if WeightsWatcher.Services and WeightsWatcher.Services.settings then
-			content:SetWidth(math.max(400, page:GetWidth() - 80))
+			content:SetWidth(math.max(400, page:GetWidth() - 72))
 			drawScale()
+			refreshProfileMenu()
 		end
 	end)
 	return page

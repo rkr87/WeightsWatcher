@@ -2,68 +2,36 @@ local addonName, private = ...
 local ns = type(private) == "table" and private or _G.WeightsWatcherPrivate
 setfenv(1, ns)
 
-local L = ww_localization
+local L = ww_gameText
+local Client = setmetatable({}, { __index = function(_, key) return WeightsWatcher.Services.client[key] end })
 
-local function checkForTitansGrip()
-	if WeightsWatcher.playerClass ~= "WARRIOR" then
-		return false
+local function hasTalent(expected, preferredTab, preferredIndex)
+	if preferredTab and preferredIndex then
+		local name, _, _, _, rank = Client.GetTalentInfo(preferredTab, preferredIndex, false, false)
+		if name == expected then return rank == 1 end
 	end
-	local name, _, _, _, rank = GetTalentInfo(2, 27, false, false)
-	if name == L["Titan's Grip"] then
-		return rank == 1
-	end
-	-- Minor rearranging of the tree
-	for i = 1, GetNumTalents(2, false, false) do
-		name, _, _, _, rank = GetTalentInfo(2, i, false, false)
-		if name == L["Titan's Grip"] then
-			return rank == 1
-		end
-	end
-	-- Major rearranging of the tree
-	for i = 1, GetNumTalentTabs(false, false) do
-		for j = 1, GetNumTalents(2, false, false) do
-			name, _, _, _, rank = GetNumTalents(i, j, false, false)
-			if name == L["Titan's Grip"] then
-				return rank == 1
+	local tabCount = Client.GetNumTalentTabs(false, false)
+	for tab = 1, tabCount do
+		local talentCount = Client.GetNumTalents(tab, false, false)
+		for index = 1, talentCount do
+			if tab ~= preferredTab or index ~= preferredIndex then
+				local name, _, _, _, rank = Client.GetTalentInfo(tab, index, false, false)
+				if name == expected and rank == 1 then return true end
 			end
 		end
 	end
 	return false
 end
 
-local function checkForDualWield()
-	local function checkForDualWield()
-		local name, _, _, _, rank = GetTalentInfo(2, 20, false, false)
-		if name == L["Dual Wield"] then
-			return rank == 1
-		end
-		-- Minor rearranging of the tree
-		for i = 1, GetNumTalents(2, false, false) do
-			name, _, _, _, rank = GetTalentInfo(2, i, false, false)
-			if name == L["Dual Wield"] then
-				return rank == 1
-			end
-		end
-		-- Major rearranging of the tree
-		for i = 1, GetNumTalentTabs(false, false) do
-			for j = 1, GetNumTalents(i, false, false) do
-				name, _, _, _, rank = GetNumTalents(i, j, false, false)
-				if name == L["Dual Wield"] then
-					return rank == 1
-				end
-			end
-		end
-		return false
-	end
+local function checkForTitansGrip()
+	return WeightsWatcher.playerClass == "WARRIOR" and hasTalent(L["Titan's Grip"], 2, 27)
+end
 
+local function checkForDualWield()
 	local class = WeightsWatcher.playerClass
-	if class == "ROGUE" or class == "DEATHKNIGHT" then
-		return true
-	elseif (class == "HUNTER" or class == "WARRIOR") and UnitLevel("player") >= 20 then
-		return true
-	elseif class == "SHAMAN" then
-		return checkForDualWield()
-	end
+	if class == "ROGUE" or class == "DEATHKNIGHT" then return true end
+	if (class == "HUNTER" or class == "WARRIOR") and Client.GetCharacterLevel() >= 20 then return true end
+	if class == "SHAMAN" then return hasTalent(L["Dual Wield"], 2, 20) end
 	return false
 end
 
@@ -162,4 +130,5 @@ local slotConversion = {
 	[ww_localizedSlotNames["trinket"]] = {"Trinket0Slot", "Trinket1Slot"},
 	[ww_localizedSlotNames["held in off-hand"]] = {"MainHandSlot", "SecondaryHandSlot"},
 }
+WeightsWatcher.slotConversion = slotConversion
 

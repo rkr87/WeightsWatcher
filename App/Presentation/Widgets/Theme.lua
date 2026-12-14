@@ -2,10 +2,7 @@ local addonName, private = ...
 local ns = type(private) == "table" and private or _G.WeightsWatcherPrivate
 setfenv(1, ns)
 
--- Compact port of the PrioCast presentation primitives for this addon.
--- Visual palette and component behaviour follow PrioCast's Presentation Theme,
--- Button and Panel widgets; PrioCast's PTSansNarrow font files are bundled with
--- their SIL Open Font License notice in Fonts/.
+-- Presentation components mirror PrioCast's theme; bundled fonts retain their SIL Open Font License.
 WeightsWatcher.UITheme={}
 local UI=WeightsWatcher.UITheme
 UI.theme={
@@ -15,8 +12,8 @@ UI.theme={
  success={0.16,0.78,0.36}, danger={0.92,0.48,0.42}, error={1,0.3,0.25}, warningOrange={1,0.54,0.12,1},
 }
 local theme=UI.theme
-local boldFont='Interface\\AddOns\\WeightsWatcher\\Fonts\\PTSansNarrow-Bold.ttf'
-local regularFont='Interface\\AddOns\\WeightsWatcher\\Fonts\\PTSansNarrow-Regular.ttf'
+local boldFont='Interface\\AddOns\\WeightsWatcher\\App\\Presentation\\Fonts\\PTSansNarrow-Bold.ttf'
+local regularFont='Interface\\AddOns\\WeightsWatcher\\App\\Presentation\\Fonts\\PTSansNarrow-Regular.ttf'
 function UI.ThemeFont(object,size,bold)
  if not object or not object.SetFont then return end
  local ok=pcall(object.SetFont,object,bold and boldFont or regularFont,size or 14,'')
@@ -69,6 +66,39 @@ function UI.CreateCloseButton(parent,name)
   button:HookScript('OnLeave',function() icon:SetTextColor(theme.accent[1],theme.accent[2],theme.accent[3]) end)
  end
  return button
+end
+function UI.CreateVerticalScrollBar(parent, scroll, content)
+	local track=CreateFrame('Frame',nil,parent)
+	track:SetWidth(10)
+	track:SetPoint('TOPLEFT',scroll,'TOPRIGHT',8,0)
+	track:SetPoint('BOTTOMLEFT',scroll,'BOTTOMRIGHT',8,0)
+	UI.StylePanel(track,theme.bg2,theme.border)
+	local slider=CreateFrame('Slider',nil,parent)
+	slider:SetWidth(10)
+ slider:SetPoint('TOPLEFT',track,'TOPLEFT',0,0)
+ slider:SetPoint('BOTTOMRIGHT',track,'BOTTOMRIGHT',0,0)
+ slider:SetOrientation('VERTICAL')
+ slider:SetValueStep(28)
+ slider:SetMinMaxValues(0,0)
+ if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+ local thumb=slider:CreateTexture(nil,'OVERLAY')
+ thumb:SetTexture('Interface\\Buttons\\WHITE8x8')
+ thumb:SetVertexColor(theme.accent[1],theme.accent[2],theme.accent[3],1)
+ thumb:SetSize(8,46)
+ slider:SetThumbTexture(thumb)
+ local function refresh()
+  local maximum=math.max(0,(content:GetHeight() or 0)-(scroll:GetHeight() or 0))
+  slider:SetMinMaxValues(0,maximum)
+  slider:SetValue(math.max(0,math.min(maximum,scroll:GetVerticalScroll() or 0)))
+  if maximum>0 then slider:Show() else slider:Hide() end
+ end
+ slider:SetScript('OnValueChanged',function(_,value) scroll:SetVerticalScroll(value) end)
+ scroll:EnableMouseWheel(true)
+ scroll:SetScript('OnMouseWheel',function(_,delta)
+  local maximum=math.max(0,(content:GetHeight() or 0)-(scroll:GetHeight() or 0))
+  slider:SetValue(math.max(0,math.min(maximum,(scroll:GetVerticalScroll() or 0)-delta*48)))
+ end)
+ return slider,refresh
 end
 function UI.CreateScrollFrame(parent,name)
  local scroll=CreateFrame('ScrollFrame',name,parent,'FauxScrollFrameTemplate')
