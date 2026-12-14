@@ -760,6 +760,7 @@
 				table.insert(UISpecialFrames, self:GetName());
 			</OnLoad>
 			<OnHide>
+				if ww_mainWindowSwitching or (WWMainWindow and (not WWMainWindow:IsShown() or WWMainWindow.activeTab ~= "weights")) then return end
 				if self.reallyClose then
 					self.reallyClose = nil
 				else

@@ -20,7 +20,7 @@ end)
 button:SetScript('OnDragStop',function(self) self:SetScript('OnUpdate',nil); self.dragging=false end)
 button:SetScript('OnEvent',function() place((ww_setOptions and ww_setOptions.minimapAngle) or 2.5) end)
 button:RegisterEvent('PLAYER_LOGIN'); place(2.5)
-button:SetScript('OnEnter',function(self) GameTooltip:SetOwner(self,'ANCHOR_LEFT'); GameTooltip:SetText('WeightsWatcher'); GameTooltip:AddLine('Left-click: weights; right-click: menu. Drag to move.',1,1,1); GameTooltip:Show() end)
+button:SetScript('OnEnter',function(self) GameTooltip:SetOwner(self,'ANCHOR_LEFT'); GameTooltip:SetText('WeightsWatcher'); GameTooltip:AddLine('Left-click: Gear Advisor; right-click: menu. Drag to move.',1,1,1); GameTooltip:Show() end)
 button:SetScript('OnLeave',function() GameTooltip:Hide() end)
 local menu=CreateFrame('Frame','WWMinimapMenu',UIParent)
 menu:SetWidth(200); menu:SetHeight(188); menu:SetPoint('TOPRIGHT',Minimap,'BOTTOMRIGHT',0,-4); menu:SetFrameStrata('DIALOG')
@@ -28,8 +28,8 @@ menu:SetBackdrop({bgFile='Interface\\DialogFrame\\UI-DialogBox-Background',edgeF
 local function makeButton(parent,text,y,callback)
  local b=CreateFrame('Button',nil,parent,'UIPanelButtonTemplate'); b:SetWidth(170); b:SetHeight(22); b:SetPoint('TOP',0,y); b:SetText(text); b:SetScript('OnClick',callback); return b
 end
-makeButton(menu,'Configuration',-12,function() menu:Hide(); ww_commandHandler('config') end)
-makeButton(menu,'Weights and targets',-40,function() menu:Hide(); ww_commandHandler('weights') end)
+makeButton(menu,'Gear Advisor settings',-12,function() menu:Hide(); ww_commandHandler('config') end)
+makeButton(menu,'Weights & targets',-40,function() menu:Hide(); ww_commandHandler('weights') end)
 local toggle
 toggle=makeButton(menu,'Set comparison',-68,function() local on=ww_setOptions and ww_setOptions.enabled; WeightsWatcher.SetCommand('setcompare '..(on and 'off' or 'on')); toggle:SetText('Set comparison: '..(not on and 'On' or 'Off')) end)
 makeButton(menu,'Recommend set',-96,function() menu:Hide(); WeightsWatcher.BestSet() end)

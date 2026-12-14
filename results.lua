@@ -1,117 +1,230 @@
--- Session-only view. Equipping is always a deliberate hardware click.
+-- Recommended-set tab content. It is hosted in the single Gear Advisor window;
+-- the four compact result tiles and actions are pinned by main_window.lua.
+local UI=WeightsWatcher.UITheme
 local frame=CreateFrame('Frame','WWBestSetResults',UIParent)
-frame:SetWidth(650); frame:SetHeight(570); frame:SetPoint('CENTER'); frame:SetFrameStrata('DIALOG')
-frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag('LeftButton')
-frame:SetScript('OnDragStart',function(self) self:StartMoving() end)
-frame:SetScript('OnDragStop',function(self) self:StopMovingOrSizing() end)
-frame:SetBackdrop({bgFile='Interface\\DialogFrame\\UI-DialogBox-Background',edgeFile='Interface\\DialogFrame\\UI-DialogBox-Border',tile=true,tileSize=32,edgeSize=16,insets={left=4,right=4,top=4,bottom=4}})
-frame:Hide(); table.insert(UISpecialFrames,frame:GetName())
-local title=frame:CreateFontString(nil,'OVERLAY','GameFontNormalLarge'); title:SetPoint('TOP',0,-16); title:SetText('Recommended gear sets')
-local close=CreateFrame('Button',nil,frame,'UIPanelCloseButton'); close:SetPoint('TOPRIGHT',-4,-4)
-local dropdown=CreateFrame('Frame','WWBestSetDropdown',frame,'UIDropDownMenuTemplate'); dropdown:SetPoint('TOPLEFT',22,-40)
-UIDropDownMenu_SetWidth(dropdown,230)
-local summary=frame:CreateFontString(nil,'OVERLAY','GameFontHighlight'); summary:SetPoint('TOPLEFT',310,-53); summary:SetJustifyH('LEFT'); summary:SetText('')
-local scan=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); scan:SetPoint('TOPLEFT',28,-88); scan:SetWidth(590); scan:SetJustifyH('LEFT')
-local capText=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); capText:SetPoint('TOPLEFT',28,-105); capText:SetWidth(590); capText:SetJustifyH('LEFT')
+frame:SetWidth(920); frame:SetHeight(520); frame:SetPoint('CENTER'); frame:SetFrameStrata('DIALOG')
+frame:SetMovable(false); frame:EnableMouse(true)
+UI.StylePanel(frame,UI.theme.bg,UI.theme.border)
+frame:Hide()
+local dropdown=CreateFrame('Frame','WWBestSetDropdown',frame,'UIDropDownMenuTemplate')
+dropdown:SetPoint('TOPLEFT',4,-2)
+UIDropDownMenu_SetWidth(dropdown,210)
+local scan=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); scan:SetPoint('TOPLEFT',250,-16); scan:SetPoint('RIGHT',frame,'RIGHT',-8,0); scan:SetJustifyH('RIGHT'); UI.ThemeFont(scan,12,false)
+local header=CreateFrame('Frame',nil,frame)
+header:SetPoint('TOPLEFT',frame,'TOPLEFT',7,-43); header:SetPoint('TOPRIGHT',frame,'TOPRIGHT',-22,-43); header:SetHeight(24)
+UI.StylePanel(header,{0.13,0.13,0.13,1},{0.22,0.22,0.22,1})
+local columns={{'Slot',0,0.10},{'Item name',0.10,0.23},{'Enchant',0.33,0.25},{'Gems',0.58,0.25},{'Location',0.83,0.17}}
+local columnLabels={}
+for i,column in ipairs(columns) do
+ local label=header:CreateFontString(nil,'OVERLAY','GameFontNormalSmall')
+ label:SetJustifyH('LEFT'); label:SetTextColor(UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3]); UI.ThemeFont(label,12,true); label:SetText(column[1])
+ columnLabels[i]=label
+end
+local scroll=UI.CreateScrollFrame(frame,'WWBestSetScrollFrame')
+scroll:SetPoint('TOPLEFT',frame,'TOPLEFT',5,-70); scroll:SetPoint('BOTTOMRIGHT',frame,'BOTTOMRIGHT',-20,5)
 local selected=1
 local slotRows={}
 local refresh
-local bankOpen = WeightsWatcher.IsBankAccessible()
-local status=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); status:SetPoint('BOTTOMLEFT',28,30); status:SetWidth(425); status:SetJustifyH('LEFT'); status:SetTextColor(1,0.65,0.2)
-for i=1,17 do
- local row=CreateFrame('Button',nil,frame); row:SetWidth(594); row:SetHeight(21); row:SetPoint('TOPLEFT',28,-125-(i-1)*21)
+local bankOpen=WeightsWatcher.IsBankAccessible()
+local statusText=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
+statusText:SetPoint('BOTTOMLEFT',frame,'BOTTOMLEFT',8,1); statusText:SetWidth(2); statusText:SetText('')
+local function setStatus(message,kind)
+ if WeightsWatcher.SetMainWindowStatus then WeightsWatcher.SetMainWindowStatus(message,kind) else statusText:SetText(message or '') end
+end
+local function textColor(font,color)
+ if color then font:SetTextColor(color[1],color[2],color[3]) end
+end
+local function linkGemNames(link)
+ local result={}
+ if not link then return result end
+ local _,_,g1,g2,g3,g4=link:match('item:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)')
+ for _,id in ipairs({g1,g2,g3,g4}) do
+  if id and id~='0' then
+   local gem=WeightsWatcher.GemInfo and WeightsWatcher.GemInfo(id)
+   local info=gem and gem.info
+   if info and info[2] then result[#result+1]=info[2] end
+  end
+ end
+ return result
+end
+local function normalizedIdealGems(gems)
+ local result={}
+ for _,name in ipairs(gems or {}) do
+  name=name:gsub(' %(belt buckle%)$',''):gsub(' %(Blacksmithing socket%)$','')
+  result[#result+1]=name
+ end
+ return result
+end
+local function sameNames(a,b)
+ if #a~=#b then return false end
+ table.sort(a); table.sort(b)
+ for i=1,#a do if a[i]~=b[i] then return false end end
+ return true
+end
+local function locationFor(item)
+ if item.where=='equipped' or item.sourceSlot and item.bag==nil then return 'Equipped','good',true end
+ if item.bag==nil then return 'Unavailable','bad',false end
+ if item.bag==-1 or item.bag>=5 then return 'In bank',bankOpen and 'warn' or 'bad',bankOpen end
+ return 'In bags','warn',true
+end
+local function qualityColor(link)
+ if not link or not GetItemInfo then return {0.85,0.85,0.85} end
+ local _,_,quality=GetItemInfo(link)
+ if quality and GetItemQualityColor then
+  local r,g,b=GetItemQualityColor(quality); if r and g and b then return {r,g,b} end
+ end
+ return {0.85,0.85,0.85}
+end
+local function makeRow(index)
+ local row=CreateFrame('Button',nil,scroll)
+ row:SetHeight(25); row:SetPoint('TOPLEFT',scroll,'TOPLEFT',2,-(index-1)*25)
  row:SetHighlightTexture('Interface\\QuestFrame\\UI-QuestTitleHighlight','ADD')
- local slot=row:CreateFontString(nil,'OVERLAY','GameFontNormalSmall'); slot:SetPoint('LEFT',0,0); slot:SetWidth(80); slot:SetJustifyH('LEFT')
- local icon=row:CreateTexture(nil,'ARTWORK'); icon:SetWidth(18); icon:SetHeight(18); icon:SetPoint('LEFT',82,0)
- local name=row:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); name:SetPoint('LEFT',104,0); name:SetWidth(300); name:SetJustifyH('LEFT'); name:SetWordWrap(false)
- local where=row:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); where:SetPoint('RIGHT',-75,0); where:SetWidth(135); where:SetJustifyH('RIGHT')
- row.slotText=slot; row.icon=icon; row.itemText=name; row.locationText=where
- local equip=CreateFrame('Button',nil,row,'UIPanelButtonTemplate'); equip:SetWidth(65); equip:SetHeight(20); equip:SetPoint('RIGHT',0,0); equip:SetText('Equip'); row.equip=equip
- equip:SetScript('OnClick',function()
-  local item=row.item
-  if not item or not item.link or not item.targetSlot then return end
-  if InCombatLockdown() then status:SetText('Cannot equip during combat.'); return end
-  if GetCursorInfo() then status:SetText('Clear the cursor first.'); return end
-  if item.bag and (item.bag==-1 or item.bag>=5) and not bankOpen then status:SetText('Open the bank first.'); return end
-  local current
-  if item.sourceSlot then current=GetInventoryItemLink('player',item.sourceSlot)
-  elseif item.bag~=nil and item.bagSlot then current=WeightsWatcher.GetStoredItemLink(item.bag,item.bagSlot) end
-  if current~=item.link then status:SetText('Item moved or changed; recalculate the set.'); refresh(); return end
-  if item.sourceSlot then PickupInventoryItem(item.sourceSlot) else PickupContainerItem(item.bag,item.bagSlot) end
-  if not CursorHasItem() then status:SetText('Could not pick up item; check its requirements.'); return end
-  PickupInventoryItem(item.targetSlot)
-  -- Return the replaced item to the original source. Never discard a cursor item.
-  if CursorHasItem() then
-   if item.sourceSlot then PickupInventoryItem(item.sourceSlot) else PickupContainerItem(item.bag,item.bagSlot) end
-  end
-  if CursorHasItem() then status:SetText('Item remains on cursor; place it manually.')
-  elseif GetInventoryItemLink('player',item.targetSlot)==item.link then status:SetText('Equipped. Recalculate to refresh recommendations.')
-  else status:SetText('Could not equip item; check requirements or bag space.') end
-  refresh()
- end)
- equip:SetScript('OnEnter',function(self)
-  GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetText('Equip recommended item')
-  GameTooltip:AddLine('Items can move after a swap. Recalculate if a location is stale.',1,1,1,true); GameTooltip:Show()
- end)
- equip:SetScript('OnLeave',function() GameTooltip:Hide() end)
+ local fonts={}
+ for i,column in ipairs(columns) do
+  local font=row:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
+  font:SetPoint('LEFT',row,'LEFT',column[2]*900+5,0); font:SetWidth(column[3]*900-10); font:SetJustifyH('LEFT'); font:SetWordWrap(false); UI.ThemeFont(font,12,i==1)
+  fonts[i]=font
+ end
+ row.slotText,row.itemText,row.enchantText,row.gemText,row.locationText=fonts[1],fonts[2],fonts[3],fonts[4],fonts[5]
+ row.equip=UI.CreateButton(row,nil,'Equip',48,20,false); row.equip:SetPoint('RIGHT',row,'RIGHT',-2,0)
  row:SetScript('OnEnter',function(self)
-  if self.link then
-   GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetHyperlink(self.link)
-   if self.item then
-    GameTooltip:AddLine('Idealized set build',0.3,1,0.3)
-    GameTooltip:AddLine('Recommended enchant: '..(self.item.idealEnchant or 'none'),1,1,1,true)
-    local enchantStats=WeightsWatcher.IdealEnchantStatText and WeightsWatcher.IdealEnchantStatText(self.item.idealEnchantStats)
-    if enchantStats and enchantStats~='' then GameTooltip:AddLine('Grants: '..enchantStats,0.85,0.95,0.75,true) end
-    if self.item.enchantProc then GameTooltip:AddLine('Proc estimate: '..self.item.enchantProc,0.8,0.8,0.8,true) end
-    if self.item.idealGems and #self.item.idealGems>0 then GameTooltip:AddLine('Recommended gems: '..table.concat(self.item.idealGems,', '),1,1,1,true) end
-   end
-   GameTooltip:Show()
+  if not self.link then return end
+  GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetHyperlink(self.link)
+  if self.item then
+   GameTooltip:AddLine('Selected ideal version',0.3,1,0.3)
+   GameTooltip:AddLine('Recommended enchant: '..(self.item.idealEnchant or 'No stat enchant'),1,1,1,true)
+   local enchantStats=WeightsWatcher.IdealEnchantStatText and WeightsWatcher.IdealEnchantStatText(self.item.idealEnchantStats)
+   if enchantStats and enchantStats~='' then GameTooltip:AddLine('Enchant stats: '..enchantStats,0.85,0.95,0.75,true) end
+   if self.item.enchantProc then GameTooltip:AddLine('Proc assumption: '..self.item.enchantProc,0.8,0.8,0.8,true) end
+   if self.item.idealGems and #self.item.idealGems>0 then GameTooltip:AddLine('Recommended gems: '..table.concat(self.item.idealGems,', '),1,1,1,true) end
   end
+  GameTooltip:Show()
  end)
  row:SetScript('OnLeave',function() GameTooltip:Hide() end)
  row:SetScript('OnClick',function(self) if self.link and IsShiftKeyDown() and ChatEdit_InsertLink then ChatEdit_InsertLink(self.link) end end)
- slotRows[i]=row
+ row.equip:SetScript('OnClick',function()
+  local item=row.item
+  if not item or not item.link or not item.targetSlot then return end
+  if InCombatLockdown() then setStatus('Cannot equip during combat.', 'bad'); return end
+  if GetCursorInfo() then setStatus('Clear the cursor first.', 'bad'); return end
+  if item.bag and (item.bag==-1 or item.bag>=5) and not bankOpen then setStatus('Open the bank before equipping this item.', 'bad'); return end
+  local current
+  if item.sourceSlot then current=GetInventoryItemLink('player',item.sourceSlot)
+  elseif item.bag~=nil and item.bagSlot then current=WeightsWatcher.GetStoredItemLink(item.bag,item.bagSlot) end
+  if current~=item.link then setStatus('Item moved; recalculate the set.', 'bad'); refresh(); return end
+  if item.sourceSlot then PickupInventoryItem(item.sourceSlot) else PickupContainerItem(item.bag,item.bagSlot) end
+  if not CursorHasItem() then setStatus('Could not pick up item; check its requirements.', 'bad'); return end
+  PickupInventoryItem(item.targetSlot)
+  if CursorHasItem() then
+   if item.sourceSlot then PickupInventoryItem(item.sourceSlot) else PickupContainerItem(item.bag,item.bagSlot) end
+  end
+  if CursorHasItem() then setStatus('Item remains on cursor; place it manually.', 'bad')
+  elseif GetInventoryItemLink('player',item.targetSlot)==item.link then setStatus('Equipped. Recalculate to refresh recommendations.', 'good')
+  else setStatus('Could not equip item; check requirements or bag space.', 'bad') end
+  refresh()
+ end)
+ return row
 end
-local note=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); note:SetPoint('BOTTOMLEFT',28,47); note:SetWidth(590); note:SetJustifyH('LEFT'); note:SetText('Scores assume ideal gems and weight-selected enchants, independent of what is currently installed. Enchant stats appear beside each item; hover for the enchant name and proc assumptions. Bank contents are cached when opened; cached items cannot be equipped until the bank is open.')
-local recalc=CreateFrame('Button',nil,frame,'UIPanelButtonTemplate'); recalc:SetWidth(120); recalc:SetHeight(22); recalc:SetPoint('BOTTOMRIGHT',-145,15); recalc:SetText('Recalculate'); recalc:SetScript('OnClick',function() WeightsWatcher.BestSet() end)
-local cancel=CreateFrame('Button',nil,frame,'UIPanelButtonTemplate'); cancel:SetWidth(110); cancel:SetHeight(22); cancel:SetPoint('BOTTOMRIGHT',-28,15); cancel:SetText('Cancel search')
+for i=1,18 do slotRows[i]=makeRow(i) end
+local function enchantApplied(item)
+ if not item or not item.link then return nil end
+ local expected=item.idealEnchantStats or {}
+ local hasStats=false; for _,value in pairs(expected) do if type(value)=='number' and value~=0 then hasStats=true end end
+ local hasEnchant=WeightsWatcher.HasPermanentEnchant and WeightsWatcher.HasPermanentEnchant(item.link)
+ if item.idealEnchant=='No stat enchant' then return nil end
+ if not hasStats then return hasEnchant end
+ if WeightsWatcher.IsIdealEnchantApplied then return WeightsWatcher.IsIdealEnchantApplied(item.link,expected,item.enchantProc) end
+ return hasEnchant and WeightsWatcher.EnchantWeight and WeightsWatcher.EnchantWeight(item.link,{})~=nil or false
+end
+local function gemsApplied(item)
+ if not item or not item.link then return nil end
+ local ideal=normalizedIdealGems(item.idealGems)
+ local actual=linkGemNames(item.link)
+ if #ideal==0 and #actual==0 then return nil end
+ return sameNames(ideal,actual)
+end
+local function updateRow(row,item,index)
+ if not item or not item.link then row:Hide(); row.item=nil; return end
+ row.item=item; row.link=item.link
+ row.slotText:SetText(item.slot or '')
+ local name=GetItemInfo and GetItemInfo(item.link) or item.link
+ row.itemText:SetText(name or '(unknown item)'); textColor(row.itemText,qualityColor(item.link))
+ local enchantName=item.idealEnchant or 'No stat enchant'
+ local enchantStats=WeightsWatcher.IdealEnchantStatText and WeightsWatcher.IdealEnchantStatText(item.idealEnchantStats)
+ if enchantStats and enchantStats~='' then enchantName=enchantName..' · '..enchantStats end
+ local isEnchanted=enchantApplied(item)
+ if isEnchanted==nil then row.enchantText:SetText('|cff888d8d'..enchantName..'|r')
+ else row.enchantText:SetText((isEnchanted and '|cff29c763Applied: ' or '|cffff625aMissing: ')..enchantName..'|r') end
+ local ideal=normalizedIdealGems(item.idealGems)
+ local gemName=#ideal>0 and table.concat(ideal,', ') or 'No gems recommended'
+ local isGemmed=gemsApplied(item)
+ if isGemmed==nil then row.gemText:SetText('|cff888d8d'..gemName..'|r')
+ else row.gemText:SetText((isGemmed and '|cff29c763Applied: ' or '|cffff625aMissing: ')..gemName..'|r') end
+ local label,kind,accessible=locationFor(item)
+ row.locationText:SetText(label)
+ local palette=kind=='good' and UI.theme.success or kind=='warn' and {0.88,0.70,0.18} or UI.theme.error
+ textColor(row.locationText,palette)
+ local equipped=item.targetSlot and GetInventoryItemLink('player',item.targetSlot)==item.link
+ local available=false
+ if accessible then
+  if item.sourceSlot then available=GetInventoryItemLink('player',item.sourceSlot)==item.link
+  elseif item.bag~=nil and item.bagSlot then available=WeightsWatcher.GetStoredItemLink(item.bag,item.bagSlot)==item.link end
+ end
+ if equipped then row.equip:Hide()
+ else
+  row.equip:Show()
+  if accessible and available and not InCombatLockdown() then row.equip:Enable() else row.equip:Disable() end
+ end
+ row.equip:SetText('Equip')
+ row:Show()
+end
+local function updateColumns()
+ local width=math.max(400,(scroll:GetWidth() or 900)-18)
+ local headerWidth=math.max(400,(header:GetWidth() or width)-10)
+ for i,column in ipairs(columns) do
+  local label=columnLabels[i]
+  label:ClearAllPoints(); label:SetPoint('LEFT',header,'LEFT',column[2]*headerWidth+6,0); label:SetWidth(math.max(20,column[3]*headerWidth-10))
+ end
+ for _,row in ipairs(slotRows) do
+  row:SetWidth(width)
+  local fonts={row.slotText,row.itemText,row.enchantText,row.gemText,row.locationText}
+  for i,font in ipairs(fonts) do
+   local column=columns[i]
+   font:ClearAllPoints(); font:SetPoint('LEFT',row,'LEFT',column[2]*width+5,0)
+   local adjust=(i==5 and 58 or 10); font:SetWidth(math.max(20,width*column[3]-adjust))
+  end
+  row.equip:ClearAllPoints(); row.equip:SetPoint('RIGHT',row,'RIGHT',-2,0)
+ end
+end
 refresh=function()
- local results=WeightsWatcher.bestSetResults or {}; local result=results[selected]
+ local results=WeightsWatcher.bestSetResults or {}; if selected>#results then selected=1 end
+ local result=results[selected]
  if not result then
-  UIDropDownMenu_SetText(dropdown,'No calculated sets'); summary:SetText(WeightsWatcher.searchRunning and 'SEARCH IN PROGRESS' or ''); scan:SetText(WeightsWatcher.searchStatus or 'No results yet. Click Recalculate to start.'); capText:SetText('')
-  for _,row in ipairs(slotRows) do row:Hide() end; return
+  UIDropDownMenu_SetText(dropdown,'No calculated sets')
+  scan:SetText(WeightsWatcher.searchStatus or 'No results yet. Click Recalculate to start.')
+  for _,row in ipairs(slotRows) do row:Hide(); row.item=nil end
+  if WeightsWatcher.RefreshMainWindowSummary then WeightsWatcher.RefreshMainWindowSummary(nil) end
+  return
  end
- UIDropDownMenu_SetText(dropdown,result.displayName)
- summary:SetText(WeightsWatcher.searchRunning and 'SEARCH IN PROGRESS' or (WeightsWatcher.searchStatus and 'SEARCH STOPPED' or string.format('Search complete: %+.2f',result.delta)))
- scan:SetText('Scanned '..result.bagCount..' bag items'..(result.bankOpen and ('; bank: '..result.bankCount..' items in '..(result.bankSlots or 0)..' slots ('..(result.bankBags or 0)..' bank bags).') or (result.bankCached and ('; bank closed; using '..result.bankCount..' cached items (open it to refresh).') or '; bank closed; no bank cache yet (open it once to cache).'))..(result.skipped>0 and (' Skipped: '..result.skipped..'.') or '')..((result.uncached or 0)>0 and (' Uncached: '..result.uncached..'; retry.') or '')..((result.scanErrors or 0)>0 and (' Read errors: '..result.scanErrors..'.') or '')..((result.dominated or 0)>0 and (' Ruled out: '..result.dominated..'.') or ''))
- if WeightsWatcher.searchStatus then scan:SetText(WeightsWatcher.searchStatus..' (completed templates shown)') end
- local parts={}; for key,cap in pairs(result.caps) do if cap>0 then parts[#parts+1]=string.format('%s %.0f/%.0f',key,result.totals[key] or 0,cap) end end
- table.sort(parts); capText:SetText(#parts>0 and ('Targets: '..table.concat(parts,'   /   ')) or 'No rating targets enabled for this template.')
- for i,row in ipairs(slotRows) do
-  local item=result.items[i]
-  if item then
-   row.item=item; row.slotText:SetText(item.slot); row.link=item.link
-   local itemName=item.link and GetItemInfo and GetItemInfo(item.link) or item.link or '(empty)'
-   local enchantStats=WeightsWatcher.IdealEnchantStatText and WeightsWatcher.IdealEnchantStatText(item.idealEnchantStats) or ''
-   if enchantStats~='' then itemName=itemName..' — '..enchantStats end
-   row.itemText:SetText(itemName or '(empty)'); row.locationText:SetText(item.where or '')
-   local texture=item.link and GetItemIcon(item.link); if texture then row.icon:SetTexture(texture); row.icon:Show() else row.icon:Hide() end
-   local already=item.link and item.targetSlot and GetInventoryItemLink('player',item.targetSlot)==item.link
-   local accessible=item.bag==nil or (item.bag~=-1 and item.bag<5) or bankOpen
-   local available=false
-   if item.link and accessible then
-    if item.sourceSlot then available=GetInventoryItemLink('player',item.sourceSlot)==item.link
-    elseif item.bag~=nil and item.bagSlot then available=WeightsWatcher.GetStoredItemLink(item.bag,item.bagSlot)==item.link end
-   end
-   if item.link and item.targetSlot and not already and accessible and available and not InCombatLockdown() then row.equip:Enable() else row.equip:Disable() end
-   row.equip:SetText(already and 'Equipped' or 'Equip')
-   row:Show()
-  else row:Hide() end
- end
+ UIDropDownMenu_SetText(dropdown,result.displayName or result.name or 'Recommended set')
+ local source
+ if result.bankOpen then source='Bank open · current inventory included'
+ elseif result.bankCached then source='Bank closed · saved bank inventory included'
+ else source='Bank closed · open it once to save its contents' end
+ scan:SetText(WeightsWatcher.searchStatus or source)
+ local offset=FauxScrollFrame_GetOffset(scroll) or 0
+ local visible=math.max(1,math.floor((scroll:GetHeight() or 430)/25))
+ FauxScrollFrame_Update(scroll,#result.items,visible,25)
+ offset=FauxScrollFrame_GetOffset(scroll) or offset
+ for i,row in ipairs(slotRows) do updateRow(row,result.items[offset+i],i) end
+ if WeightsWatcher.RefreshMainWindowSummary then WeightsWatcher.RefreshMainWindowSummary(result) end
 end
+scroll:SetScript('OnVerticalScroll',function(self,offset) FauxScrollFrame_OnVerticalScroll(self,offset,25,refresh) end)
+scroll:SetScript('OnShow',refresh)
+scroll:SetScript('OnSizeChanged',function() updateColumns(); refresh() end)
 UIDropDownMenu_Initialize(dropdown,function(self,level)
  for i,result in ipairs(WeightsWatcher.bestSetResults or {}) do
-  local info=UIDropDownMenu_CreateInfo(); info.text=result.displayName; info.value=i; info.checked=(i==selected)
+  local info=UIDropDownMenu_CreateInfo(); info.text=result.displayName or result.name; info.value=i; info.checked=(i==selected)
   info.func=function() selected=i; UIDropDownMenu_SetSelectedValue(dropdown,i); refresh() end
   UIDropDownMenu_AddButton(info,level)
  end
@@ -119,30 +232,35 @@ end)
 local searchStep
 local runner=CreateFrame('Frame')
 function WeightsWatcher.ScheduleBestSetSearch(step)
- searchStep=step; WeightsWatcher.searchRunning=true; cancel:Enable()
+ searchStep=step; WeightsWatcher.searchRunning=true
+ if WeightsWatcher.SetMainWindowSearchState then WeightsWatcher.SetMainWindowSearchState(true) end
  runner:SetScript('OnUpdate',function()
   if not searchStep then return end
   local done=searchStep()
-  if done then searchStep=nil; WeightsWatcher.searchRunning=false; cancel:Disable(); runner:SetScript('OnUpdate',nil) end
-  if frame:IsShown() then refresh() end
+  if done then searchStep=nil; WeightsWatcher.searchRunning=false; runner:SetScript('OnUpdate',nil); if WeightsWatcher.SetMainWindowSearchState then WeightsWatcher.SetMainWindowSearchState(false) end end
+  if frame:IsShown() then refresh() elseif WeightsWatcher.RefreshMainWindowSummary then WeightsWatcher.RefreshMainWindowSummary(WeightsWatcher.bestSetResults and WeightsWatcher.bestSetResults[selected]) end
  end)
 end
-cancel:Disable()
-cancel:SetScript('OnClick',function()
- if searchStep then searchStep=nil; WeightsWatcher.searchRunning=false; runner:SetScript('OnUpdate',nil); WeightsWatcher.CancelBestSetSearch('Search cancelled. Click Recalculate to start again.'); cancel:Disable(); refresh() end
-end)
+function WeightsWatcher.CancelScheduledBestSetSearch(reason)
+ if searchStep then searchStep=nil; WeightsWatcher.searchRunning=false; runner:SetScript('OnUpdate',nil); WeightsWatcher.CancelBestSetSearch(reason or 'Search cancelled. Click Recalculate.'); if WeightsWatcher.SetMainWindowSearchState then WeightsWatcher.SetMainWindowSearchState(false) end; refresh() end
+end
+function WeightsWatcher.CancelMainWindowSearch()
+ WeightsWatcher.CancelScheduledBestSetSearch('Search cancelled. Click Recalculate.')
+end
 frame:RegisterEvent('BANKFRAME_OPENED'); frame:RegisterEvent('BANKFRAME_CLOSED')
 frame:RegisterEvent('PLAYER_REGEN_DISABLED'); frame:RegisterEvent('PLAYER_REGEN_ENABLED')
 frame:RegisterEvent('PLAYER_EQUIPMENT_CHANGED'); frame:RegisterEvent('BAG_UPDATE')
 frame:SetScript('OnEvent',function(self,event)
  if event=='BANKFRAME_OPENED' then bankOpen=true elseif event=='BANKFRAME_CLOSED' then bankOpen=false end
  if searchStep and (event=='BANKFRAME_OPENED' or event=='BANKFRAME_CLOSED' or event=='PLAYER_EQUIPMENT_CHANGED' or event=='BAG_UPDATE') then
-  searchStep=nil; WeightsWatcher.searchRunning=false; cancel:Disable(); runner:SetScript('OnUpdate',nil); WeightsWatcher.CancelBestSetSearch('Search stopped: inventory or bank changed. Click Recalculate.')
+  WeightsWatcher.CancelScheduledBestSetSearch('Search stopped: inventory or bank changed. Click Recalculate.')
  end
  if self:IsShown() then refresh() end
 end)
+function WeightsWatcher.RefreshBestSetResults() refresh() end
 function WeightsWatcher.ShowBestSetResults()
  bankOpen=WeightsWatcher.IsBankAccessible()
  local results=WeightsWatcher.bestSetResults or {}; if selected>#results then selected=1 end
- refresh(); frame:Show()
+ refresh()
+ if WeightsWatcher.OpenMainWindow then WeightsWatcher.OpenMainWindow('set') else frame:Show() end
 end

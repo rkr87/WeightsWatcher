@@ -105,6 +105,24 @@ function WeightsWatcher.HasPermanentEnchant(link)
  local _,_,enchant = strsplit(':',link)
  return enchant ~= nil and enchant ~= '' and enchant ~= '0'
 end
+function WeightsWatcher.IsIdealEnchantApplied(link,expected,proc)
+ local actual,hasEnchant=enchantStats(link)
+ if not hasEnchant then return false end
+ local expectedStats={}
+ for stat,value in pairs(expected or {}) do
+  if stat=='all stats' then
+   for _,name in ipairs({'strength','agility','stamina','intellect','spirit'}) do expectedStats[name]=(expectedStats[name] or 0)+value end
+  elseif type(value)=='number' then expectedStats[stat]=(expectedStats[stat] or 0)+value end
+ end
+ local hasExpected=false; for _,value in pairs(expectedStats) do if value~=0 then hasExpected=true end end
+ if not hasExpected then return false end
+ local hasActual=false; for _,value in pairs(actual or {}) do if type(value)=='number' and value~=0 then hasActual=true end end
+ -- Some proc enchants expose no passive stat in the legacy tooltip parser.
+ if proc and not hasActual then return true end
+ for stat,value in pairs(expectedStats) do if math.abs((actual[stat] or 0)-value)>0.01 then return false end end
+ for stat,value in pairs(actual or {}) do if math.abs((expectedStats[stat] or 0)-value)>0.01 then return false end end
+ return true
+end
 function WeightsWatcher.EnchantWeight(link,scale)
  local stats=enchantStats(link); local extra=0
  for k,v in pairs(stats) do extra=extra+WeightsWatcher.getWeight(k,v,scale) end

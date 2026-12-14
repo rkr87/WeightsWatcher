@@ -29,5 +29,7 @@ HiddenTooltip.xml
 WeightsWatcher.lua
 ideal_enhancements.lua
 setaware.lua
+ui_theme.lua
 launcher.lua
 results.lua
+main_window.lua
