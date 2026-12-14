@@ -1,0 +1,7 @@
+<!-- Client API adapters, hooks, and runtime integration. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Include file="HiddenTooltip.xml" />
+    <Script file="ItemCaches.lua" />
+    <Script file="WeightsWatcher.lua" />
+    <Script file="ItemStatReader.lua" />
+</Ui>

@@ -1,0 +1,5 @@
+<!-- App/Presentation/Controllers layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="ItemTooltipMetrics.lua" />
+    <Script file="ItemTooltipController.lua" />
+</Ui>

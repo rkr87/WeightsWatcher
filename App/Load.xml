@@ -1,0 +1,7 @@
+<!-- Application use cases, composition, entry points, and presentation. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Include file="UseCases\Load.xml" />
+    <Include file="Presentation\Load.xml" />
+    <Include file="Composition\Load.xml" />
+    <Include file="EntryPoints\Load.xml" />
+</Ui>

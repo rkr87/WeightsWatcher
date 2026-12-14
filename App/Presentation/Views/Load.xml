@@ -1,0 +1,7 @@
+<!-- App/Presentation/Views layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="ConfigurationPage.lua" />
+    <Script file="WeightsPage.lua" />
+    <Script file="RecommendedSetPage.lua" />
+    <Script file="MainWindow.lua" />
+</Ui>

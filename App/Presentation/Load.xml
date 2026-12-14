@@ -1,0 +1,9 @@
+<!-- App/Presentation layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Include file="Localisation\Load.xml" />
+    <Include file="Widgets\Load.xml" />
+    <Include file="Actions\Load.xml" />
+    <Include file="Controllers\Load.xml" />
+    <Include file="Formatters\Load.xml" />
+    <Include file="Views\Load.xml" />
+</Ui>

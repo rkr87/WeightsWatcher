@@ -1,0 +1,7 @@
+<!-- Data/Static layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Include file="Locales\Load.xml" />
+    <Script file="GemCatalog.lua" />
+    <Script file="DefaultProfiles.lua" />
+    <Script file="EnhancementCatalog.lua" />
+</Ui>

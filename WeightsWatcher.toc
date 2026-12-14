@@ -10,26 +10,6 @@
 ## X-Compatible-With: 40000
 ## X-License: GPLv2
 
-Libs\AceLibrary\AceLibrary.lua
-Libs\AceOO-2.0\AceOO-2.0.lua
-Libs\AceAddon-2.0\AceAddon-2.0.lua
-Libs\AceEvent-2.0\AceEvent-2.0.lua
-Libs\AceHook-2.1\AceHook-2.1.lua
-
-Regexps.lua
-
-Locales\locales.xml
-
-GemIds.lua
-config.xml
-weights.xml
-Upgrade.lua
-defaults.lua
-HiddenTooltip.xml
-WeightsWatcher.lua
-ideal_enhancements.lua
-setaware.lua
-ui_theme.lua
-launcher.lua
-results.lua
-main_window.lua
+Platform\Addon.lua
+Init.lua
+Load.xml

@@ -1,0 +1,4 @@
+<!-- Shared/Core layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="EventBus.lua" />
+</Ui>

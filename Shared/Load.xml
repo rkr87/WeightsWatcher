@@ -1,0 +1,6 @@
+<!-- Shared utilities and primitives used across layers. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Include file="Core\Load.xml" />
+    <Include file="Contracts\Load.xml" />
+    <Include file="Utils\Load.xml" />
+</Ui>

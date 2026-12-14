@@ -1,0 +1,5 @@
+<!-- Data/Local layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="UpgradeData.lua" />
+    <Script file="SettingsRepository.lua" />
+</Ui>
