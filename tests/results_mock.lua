@@ -31,10 +31,11 @@ function GetCursorInfo() if cursor then return "item" end end
 function PickupInventoryItem(s) cursor,inventory[s]=inventory[s],cursor end
 function PickupContainerItem(b,s) cursor,containers[b][s]=containers[b][s],cursor end
 function GetItemIcon() return 'icon' end
+function GetItemInfo() return 'Mock Helm' end
 function IsShiftKeyDown() return false end
-WeightsWatcher={bestSetResults={
- {displayName='One',delta=5,bagCount=2,bankCount=0,bankOpen=false,skipped=0,caps={},totals={},items={{slot='Head',targetSlot=1,link='item:1',where='bag 0',bag=0,bagSlot=1}}},
- {displayName='Two',delta=-2,bagCount=1,bankCount=3,bankOpen=true,skipped=1,caps={hit=263},totals={hit=240},items={{slot='Chest',targetSlot=5,link='item:2',where='bank',bag=-1,bagSlot=1}}},
+WeightsWatcher={IdealEnchantStatText=function() return '+50 AP' end,bestSetResults={
+ {displayName='One',delta=5,bagCount=2,bankCount=0,bankOpen=false,skipped=0,caps={},totals={},items={{slot='Head',targetSlot=1,link='item:1',where='bag 0',bag=0,bagSlot=1,idealEnchant='Torment',idealEnchantStats={['attack power']=50}}}},
+ {displayName='Two',delta=-2,bagCount=1,bankCount=3,bankOpen=false,bankCached=true,skipped=1,caps={hit=263},totals={hit=240},items={{slot='Chest',targetSlot=5,link='item:2',where='bank',bag=-1,bagSlot=1}}},
 }}
 function WeightsWatcher.BestSet() end
 function WeightsWatcher.IsBankAccessible() return false end
@@ -43,7 +44,7 @@ assert(loadfile('results.lua'))()
 WeightsWatcher.ShowBestSetResults()
 assert(WWBestSetResults.shown and WWBestSetDropdown.text=='One')
 local firstRow; for _,f in ipairs(frames) do if f.link=='item:1' then firstRow=f end end
-assert(firstRow.equip.enabled); firstRow.equip.scripts.OnClick(); assert(inventory[1]=='item:1' and not cursor); assert(not firstRow.equip.enabled)
+assert(firstRow.equip.enabled); assert(firstRow.itemText.text=='Mock Helm — +50 AP',firstRow.itemText.text); firstRow.equip.scripts.OnClick(); assert(inventory[1]=='item:1' and not cursor); assert(not firstRow.equip.enabled)
 dropdownInit(WWBestSetDropdown,1); assert(#menu==2); menu[2].func()
 assert(WWBestSetDropdown.text=='Two')
 local found=false

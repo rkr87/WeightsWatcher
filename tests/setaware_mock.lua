@@ -100,6 +100,14 @@ WeightsWatcher.BestSet()
 markers={}; WeightsWatcher.BestSetTooltip(markTip,banklink)
 assert(#markers==2 and markers[1]=='Recommended set (Test): Head' and markers[2]=='Recommended set (Second): Head',table.concat(markers,'; '))
 assert(WeightsWatcher.bestSetResults[1].bagCount==1 and WeightsWatcher.bestSetResults[1].bankCount==1 and WeightsWatcher.bestSetResults[1].bankOpen)
+BankFrame.IsShown=function() return false end
+WeightsWatcher.BestSet()
+local cachedBankResult=WeightsWatcher.bestSetResults[1]
+assert(not cachedBankResult.bankOpen and cachedBankResult.bankCached and cachedBankResult.bankCount==1)
+assert(cachedBankResult.items[1].link==banklink and cachedBankResult.items[1].where=='cached bank slot 1')
+-- Reset only this test's session cache before the remaining optimizer fixtures.
+BankFrame.IsShown=function() return true end
+assert(loadfile('setaware.lua'))()
 -- Mock cached parsed tooltips to check enchant contribution and its separate line.
 local origCache=ww_bareItemCache
 ww_bareItemCache=setmetatable({},{__index=function(_,link)
@@ -208,6 +216,12 @@ assert(bankResult.bankOpen and bankResult.bankSlots==29 and bankResult.bankBags=
 assert(WeightsWatcher.GetStoredItemLink(-1,28)==finalLink)
 watcher.event(watcher,'BANKFRAME_CLOSED')
 assert(not WeightsWatcher.IsBankAccessible() and not WeightsWatcher.GetStoredItemLink(-1,28))
+WeightsWatcher.BestSet()
+local cachedAfterClose=WeightsWatcher.bestSetResults[1]
+assert(not cachedAfterClose.bankOpen and cachedAfterClose.bankCached and cachedAfterClose.bankCount==2)
+assert(cachedAfterClose.items[1].link==finalLink)
+-- Reset the session snapshot before unrelated fixture inventories.
+assert(loadfile('setaware.lua'))()
 -- Global optimum requiring two individually harmful swaps, independent of starting gear.
 BankFrame.IsShown=function() return false end
 items['8']={loc='INVTYPE_HEAD',stats={['hit rating']=263},score=263,name='Hit head'}

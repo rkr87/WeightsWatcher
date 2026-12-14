@@ -33,6 +33,7 @@ assert(loadfile('setaware.lua'))()
 WeightsWatcher.BestSet()
 assert(WeightsWatcher.bestSetResults[1].items[1].link==link)
 assert(WeightsWatcher.bestSetResults[1].items[1].idealEnchant=='Arcanum of Torment')
+assert(WeightsWatcher.bestSetResults[1].items[1].idealEnchantStats['attack power']==50)
 assert(WeightsWatcher.bestSetResults[1].items[1].idealGems[1]=='Bold Ruby')
 WeightsWatcher.CaptureSearchDiagnostic()
 local found
