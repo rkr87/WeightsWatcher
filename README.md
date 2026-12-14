@@ -11,9 +11,9 @@ Extract the ZIP and place the `WeightsWatcher` folder in `World of Warcraft/Inte
 1. Left-click the minimap button to open **Weights**. Enable the templates you want to use.
 2. Select a template and set its **rating targets** at the top of the editor, then click **Save targets**. Targets are saved per character and template; `0` disables a target. Enter the rating needed from gear after accounting for talents and buffs. Enable only one hit target at a time.
 3. Right-click the minimap button and turn on **Set comparison**. Tooltips show `item score (item difference | whole-set difference)`. Rings and trinkets show both slots. The standard line excludes enchants; a separate total includes recognised enchants when relevant.
-4. Choose **Recommend set** from the minimap menu to calculate a set for each enabled template. Open the bank first if you want its items included.
+4. Choose **Recommend set** from the minimap menu to calculate a set for each enabled template. Bank contents are cached whenever the bank is opened, so a later recommendation can use the last cached contents with the bank closed; open it and recalculate to refresh.
 
-In the results window, select a template, hover an item for details, or click **Equip**. Scores treat every candidate as an idealized item: the addon's best gem choice and highest-weight listed enchant are applied regardless of what is currently installed. Profession-only options are included only when that profession is detected. The tooltip lists the chosen enchant and gems. Proc enchants use explicit expected-average assumptions (for example, estimated uptime), not their full peak proc value. A belt buckle is modeled as an extra gem socket; Blacksmithing sockets are included only for Blacksmiths. Bank items can only be equipped while the bank is open, and equipment cannot be changed in combat. Recalculate after changing gear or moving items. Reopen the last results through **View last sets** or `/ww sets`; they are cleared on reload.
+In the results window, select a template, hover an item for details, or click **Equip**. Scores treat every candidate as an idealized item: the addon's best gem choice and highest-weight listed enchant are applied regardless of what is currently installed. Profession-only options are included only when that profession is detected. The set list shows each item’s recommended enchant stats beside its name; hovering also shows the enchant recipe name and chosen gems. Northrend enchants require item level 60 or higher and are never recommended on heirlooms. Proc enchants use explicit expected-average assumptions (for example, estimated uptime), not their full peak proc value. A belt buckle is modeled as an extra gem socket; Blacksmithing sockets are included only for Blacksmiths. Bank items can only be equipped while the bank is open, and equipment cannot be changed in combat. Recalculate after changing gear or moving items. Reopen the last results through **View last sets** or `/ww sets`; they are cleared on reload.
 
 ## Useful commands
 
@@ -21,7 +21,7 @@ In the results window, select a template, hover an item for details, or click **
 - `/ww setcompare on` or `/ww setcompare off` — toggle whole-set tooltip comparisons.
 - `/ww bestset` — calculate recommendations.
 - `/ww sets` — reopen the last results.
-- `/ww diagnose` — capture search inputs for troubleshooting; open the bank first, then `/reload` to save. The file is in your character’s `WTF/Account/<account>/<realm>/<character>/SavedVariables/WeightsWatcher.lua`.
+- `/ww diagnose` — capture search inputs for troubleshooting; bank data comes from the open bank or its last session cache. Open the bank to refresh it, then `/reload` to save. The file is in your character’s `WTF/Account/<account>/<realm>/<character>/SavedVariables/WeightsWatcher.lua`.
 
 ## Important limitations
 
