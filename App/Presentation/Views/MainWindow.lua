@@ -59,10 +59,22 @@ local function addResizeHandle(name,direction,width,height,points)
  if height then handle:SetHeight(height) end
  for _,point in ipairs(points) do handle:SetPoint(unpack(point)) end
  handle:RegisterForDrag('LeftButton'); handle:SetMovable(true)
- local line=handle:CreateTexture(nil,'OVERLAY')
- line:SetTexture('Interface\\Buttons\\WHITE8x8'); line:SetAllPoints(handle)
- line:SetVertexColor(theme.accent[1],theme.accent[2],theme.accent[3],0)
- local function highlight(show) line:SetVertexColor(theme.accent[1],theme.accent[2],theme.accent[3],show and 0.45 or 0) end
+ local lines={}
+ local function makeLine(p1,r1,p2,r2,horizontal)
+  local line=handle:CreateTexture(nil,'OVERLAY')
+  line:SetTexture('Interface\\Buttons\\WHITE8x8'); line:SetVertexColor(theme.accent[1],theme.accent[2],theme.accent[3],1)
+  line:SetPoint(p1,main,r1,0,0); line:SetPoint(p2,main,r2,0,0)
+  if horizontal then line:SetHeight(2) else line:SetWidth(2) end
+  line:Hide(); lines[#lines+1]=line
+ end
+ local function top() makeLine('TOPLEFT','TOPLEFT','TOPRIGHT','TOPRIGHT',true) end
+ local function bottom() makeLine('BOTTOMLEFT','BOTTOMLEFT','BOTTOMRIGHT','BOTTOMRIGHT',true) end
+ local function left() makeLine('TOPLEFT','TOPLEFT','BOTTOMLEFT','BOTTOMLEFT',false) end
+ local function right() makeLine('TOPRIGHT','TOPRIGHT','BOTTOMRIGHT','BOTTOMRIGHT',false) end
+ if direction=='N' then top() elseif direction=='S' then bottom() elseif direction=='E' then right() elseif direction=='W' then left()
+ elseif direction=='NE' then top(); right() elseif direction=='NW' then top(); left() elseif direction=='SE' then bottom(); right() else bottom(); left() end
+ local function highlight(show) for _,line in ipairs(lines) do if show then line:Show() else line:Hide() end end end
+ handle:SetFrameLevel((main:GetFrameLevel() or 1)+20)
  handle:SetScript('OnEnter',function() highlight(true) end)
  handle:SetScript('OnLeave',function(self) if not self._resizing then highlight(false) end end)
  handle:SetScript('OnDragStart',function(self)
@@ -90,7 +102,7 @@ local function addResizeHandle(name,direction,width,height,points)
   end)
  end)
  handle:SetScript('OnDragStop',function(self)
-  self._resizing=false; self:SetScript('OnUpdate',nil); highlight(handle:IsMouseOver())
+  self._resizing=false; self:SetScript('OnUpdate',nil); highlight(handle.IsMouseOver and handle:IsMouseOver() or false)
   local left,bottom,width,height=clampGeometry(main:GetLeft(),main:GetBottom(),main:GetWidth(),main:GetHeight())
   applyGeometry(left,bottom,width,height)
   if settings and settings.SaveWindowGeometry then settings:SaveWindowGeometry(main:GetWidth(),main:GetHeight(),main:GetLeft(),main:GetBottom()) end

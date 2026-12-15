@@ -63,19 +63,19 @@ end
 function WeightsWatcher.CreateWeightsPage(parent)
  local page=CreateFrame("Frame","WWWeightsPage",parent); page:SetAllPoints(parent)
  local top=CreateFrame("Frame",nil,page); top:SetPoint("TOPLEFT",page,"TOPLEFT",16,-10); top:SetPoint("TOPRIGHT",page,"TOPRIGHT",-16,-10); top:SetHeight(44); UI.StylePanel(top,UI.theme.bg2,UI.theme.border)
- local profileButton=UI.CreateButton(top,"WWProfileDropdownButton","",150,30,false); profileButton:SetPoint("LEFT",top,"LEFT",8,0)
- local createButton=UI.CreateButton(top,"WWCreateProfileButton",Localise("weights.new-profile"),88,29,false); createButton:SetPoint("RIGHT",top,"RIGHT",-8,0)
- local saveButton=UI.CreateButton(top,"WWSaveWeightsButton",Localise("weights.save"),88,29,true); saveButton:SetPoint("RIGHT",createButton,"LEFT",-6,0)
+ local profileButton=UI.CreateButton(top,"WWProfileDropdownButton","",132,30,false); profileButton:SetPoint("LEFT",top,"LEFT",8,0)
+ local createButton=UI.CreateButton(top,"WWCreateProfileButton",Localise("weights.new-profile"),84,29,false); createButton:SetPoint("RIGHT",top,"RIGHT",-8,0)
+ local saveButton=UI.CreateButton(top,"WWSaveWeightsButton",Localise("weights.save"),82,29,true); saveButton:SetPoint("RIGHT",createButton,"LEFT",-6,0)
  local function profileFlag(key,labelKey,width,relative,x)
   local button=CreateFrame("Button",nil,top); button:SetSize(width,25); button:SetPoint("LEFT",relative,"RIGHT",x,0)
   local box=CreateFrame("Frame",nil,button); box:SetSize(14,14); box:SetPoint("LEFT",button,"LEFT",1,0)
-  local mark=box:CreateFontString(nil,"OVERLAY","GameFontNormalSmall"); mark:SetPoint("CENTER",box,"CENTER",0,0); mark:SetText("✓"); mark:SetTextColor(1,1,1); UI.ThemeFont(mark,12,true)
+  local mark=box:CreateTexture(nil,"OVERLAY"); mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check"); mark:SetPoint("CENTER",box,"CENTER",0,0); mark:SetSize(14,14)
   local label=makeLabel(button,Localise(labelKey),11,UI.theme.text); label:SetPoint("LEFT",box,"RIGHT",4,0); label:SetPoint("RIGHT",button,"RIGHT",-2,0)
   local function refresh()
    local flags=currentClass and currentName and WeightsWatcher.Services.settings:GetProfileDisplaySettings(currentClass,currentName)
    local enabled=flags and flags[key]~=false or false
    UI.StyleCheckBox(box,enabled,false)
-   mark:SetText(enabled and "✓" or "")
+   if enabled then mark:Show() else mark:Hide() end
   end
   button:SetScript("OnClick",function()
    if not currentClass or not currentName then return end
@@ -89,8 +89,8 @@ function WeightsWatcher.CreateWeightsPage(parent)
   button:SetScript("OnLeave",refresh)
   return refresh,button
  end
- local refreshSetFlag,setFlagButton=profileFlag("includeInSet","weights.include-in-set",130,profileButton,8)
- local refreshTooltipFlag=profileFlag("showInTooltips","weights.show-in-tooltips",116,setFlagButton,2)
+ local refreshSetFlag,setFlagButton=profileFlag("includeInSet","weights.include-in-set",110,profileButton,6)
+ local refreshTooltipFlag=profileFlag("showInTooltips","weights.show-in-tooltips",104,setFlagButton,2)
  local profileMenu=CreateFrame("Frame","WWProfileDropdownMenu",page); profileMenu:SetWidth(200); profileMenu:SetFrameStrata("DIALOG"); if page.GetFrameLevel and profileMenu.SetFrameLevel then local level=page:GetFrameLevel(); if type(level)=="number" then profileMenu:SetFrameLevel(level+20) end end; UI.StylePanel(profileMenu,UI.theme.bg2,UI.theme.accent); profileMenu:SetPoint("TOPLEFT",profileButton,"BOTTOMLEFT",0,0); profileMenu:Hide()
  local menuRows={}
  local newProfilePanel=CreateFrame("Frame",nil,page); newProfilePanel:SetPoint("TOPLEFT",page,"TOPLEFT",16,-60); newProfilePanel:SetPoint("TOPRIGHT",page,"TOPRIGHT",-16,-60); newProfilePanel:SetHeight(40); UI.StylePanel(newProfilePanel,UI.theme.bg2,UI.theme.accent); newProfilePanel:Hide()
@@ -140,7 +140,7 @@ function WeightsWatcher.CreateWeightsPage(parent)
   clear:SetScript("OnClick",function() setLink(nil) end)
   for index,choice in ipairs(choices) do
    local where=choice.where or ""
-   local button=UI.CreateButton(child,nil,(choice.name or itemTitle(choice.link))..(where~="" and " · "..where or ""),panel:GetWidth()-34,24,false)
+   local button=UI.CreateButton(child,nil,itemTitle(choice.link)..(where~="" and " · "..where or ""),panel:GetWidth()-34,24,false)
    button:SetPoint("TOPLEFT",child,"TOPLEFT",4,-(index-1)*27); button:SetPoint("TOPRIGHT",child,"TOPRIGHT",-4,-(index-1)*27)
    button:SetScript("OnClick",function() setLink(choice.link) end)
   end
@@ -171,8 +171,11 @@ function WeightsWatcher.CreateWeightsPage(parent)
   for _,entry in ipairs(fixedSlots) do
    local slot,slotKey=entry[1],entry[2]
    local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8,y); row:SetPoint("TOPRIGHT",content,"TOPRIGHT",-8,y); row:SetHeight(34)
-   local label=makeLabel(row,Localise(slotKey),14,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",5,0)
-   local button=UI.CreateButton(row,nil,itemTitle(fixedDraft[slot]),330,27,false); button:SetPoint("RIGHT",row,"RIGHT",-3,0); button:SetScript("OnClick",function() collectDraft(); collectAvailable(slot,button) end)
+   local label=makeLabel(row,Localise(slotKey),12,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",5,0)
+   local buttonWidth=math.max(130,math.min(330,(page:GetWidth() or 700)-190))
+   local button=UI.CreateButton(row,nil,itemTitle(fixedDraft[slot]),buttonWidth,27,false); button:SetPoint("RIGHT",row,"RIGHT",-3,0)
+   label:SetPoint("RIGHT",button,"LEFT",-7,0)
+   button:SetScript("OnClick",function() collectDraft(); collectAvailable(slot,button) end)
    y=y-36
   end
   content:SetHeight(math.max(1,-y+6))
