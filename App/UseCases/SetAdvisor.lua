@@ -317,9 +317,15 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   local ranked={}; for _,candidate in pairs(byItem) do ranked[#ranked+1]=candidate end
   table.sort(ranked,function(a,b) if (a.score or 0)~=(b.score or 0) then return (a.score or 0)>(b.score or 0) end; return (a.link or '')<(b.link or '') end)
   topCandidatesBySlot[slot]={}
-  for index=1,math.min(5,#ranked) do
+  local included={}
+  for index=1,math.min(12,#ranked) do
    local candidate=ranked[index]
-   topCandidatesBySlot[slot][index]={link=candidate.link,score=candidate.score or 0,quality=select(3,Client.GetItemInfo(candidate.link))}
+   topCandidatesBySlot[slot][#topCandidatesBySlot[slot]+1]={link=candidate.link,score=candidate.score or 0,quality=select(3,Client.GetItemInfo(candidate.link)),where=candidate.where}
+   included[itemKey(candidate.link)]=true
+  end
+  local equippedItem=originalSet[slot]
+  if equippedItem and not included[itemKey(equippedItem.link)] then
+   topCandidatesBySlot[slot][#topCandidatesBySlot[slot]+1]={link=equippedItem.link,score=equippedItem.score or 0,quality=select(3,Client.GetItemInfo(equippedItem.link)),where='equipped'}
   end
  end
  local rows={}

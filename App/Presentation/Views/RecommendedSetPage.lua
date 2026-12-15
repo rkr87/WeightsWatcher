@@ -78,11 +78,23 @@ totalScoreTile:SetScript('OnEnter',function(self)
   for _,gem in ipairs(b.gems or {}) do collect(groups[3],gem.stats) end
  end
  for _,group in ipairs(groups) do
-  local keys,total={},0; for key,value in pairs(group.stats) do keys[#keys+1]=key; total=total+value.score end; table.sort(keys)
-  if #keys>0 then
+  local keys,unweighted,total={}, {}, 0
+  for key,value in pairs(group.stats) do
+   if math.abs(value.score or 0)<0.0001 then unweighted[#unweighted+1]=key
+   else keys[#keys+1]=key; total=total+value.score end
+  end
+  table.sort(keys); table.sort(unweighted)
+  if #keys>0 or #unweighted>0 then
    GameTooltip:AddLine(' ')
-   GameTooltip:AddDoubleLine(group.title,string.format('%.2f',total),UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3])
-   for _,key in ipairs(keys) do local value=group.stats[key]; GameTooltip:AddDoubleLine('  '..key,string.format('%.2f raw / %.2f weighted',value.raw,value.score),UI.theme.text[1],UI.theme.text[2],UI.theme.text[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]) end
+   if group.title~=Localise('results.breakdown.items') then GameTooltip:AddLine(group.title,UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3]) end
+   if #keys>0 then
+    GameTooltip:AddDoubleLine(group.title==Localise('results.breakdown.items') and group.title or Localise('results.breakdown.weighted'),string.format('%.2f',total),UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3])
+    for _,key in ipairs(keys) do local value=group.stats[key]; GameTooltip:AddDoubleLine('  '..key..' ['..string.format('%.2f',value.raw)..']',string.format('%.2f',value.score),UI.theme.text[1],UI.theme.text[2],UI.theme.text[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]) end
+   end
+   if #unweighted>0 then
+    GameTooltip:AddLine(Localise('results.breakdown.unweighted'),UI.theme.muted[1],UI.theme.muted[2],UI.theme.muted[3])
+    for _,key in ipairs(unweighted) do local value=group.stats[key]; GameTooltip:AddDoubleLine('  '..key..' ['..string.format('%.2f',value.raw)..']','—',UI.theme.text[1],UI.theme.text[2],UI.theme.text[3],UI.theme.muted[1],UI.theme.muted[2],UI.theme.muted[3]) end
+   end
   end
  end
  GameTooltip:Show()
@@ -207,14 +219,22 @@ local function makeRow(index)
   local item=row.item; local b=item.scoreBreakdown or {}
   local itemName=Client.GetItemInfo and Client.GetItemInfo(item.link) or item.link or Localise('results.unknown-item')
   GameTooltip:ClearLines(); GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetText(itemName,UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3])
-  local function part(title,lines)
+  local function part(title,lines,showHeading)
    if not lines or #lines==0 then return end
-   GameTooltip:AddLine(title,UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3])
-   for _,line in ipairs(lines) do GameTooltip:AddDoubleLine('  '..tostring(line.stat),string.format('%.2f / %.2f',line.value or 0,line.score or 0),UI.theme.text[1],UI.theme.text[2],UI.theme.text[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]) end
+   if showHeading then GameTooltip:AddLine(title,UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3]) end
+   local weighted,unweighted={},{}
+   for _,line in ipairs(lines) do
+    if math.abs(line.score or 0)<0.0001 then unweighted[#unweighted+1]=line else weighted[#weighted+1]=line end
+   end
+   for _,line in ipairs(weighted) do GameTooltip:AddDoubleLine('  '..tostring(line.stat)..' ['..string.format('%.2f',line.value or 0)..']',string.format('%.2f',line.score or 0),UI.theme.text[1],UI.theme.text[2],UI.theme.text[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]) end
+   if #unweighted>0 then
+    GameTooltip:AddLine(Localise('results.breakdown.unweighted'),UI.theme.muted[1],UI.theme.muted[2],UI.theme.muted[3])
+    for _,line in ipairs(unweighted) do GameTooltip:AddDoubleLine('  '..tostring(line.stat)..' ['..string.format('%.2f',line.value or 0)..']','—',UI.theme.text[1],UI.theme.text[2],UI.theme.text[3],UI.theme.muted[1],UI.theme.muted[2],UI.theme.muted[3]) end
+   end
   end
-  part(Localise('results.breakdown.items'),b.item)
-  if b.enchant then GameTooltip:AddLine(' '); part((Localise('results.breakdown.enchants')..': '..(b.enchant.name or '')),b.enchant.stats) end
-  for _,gem in ipairs(b.gems or {}) do GameTooltip:AddLine(' '); part((Localise('results.breakdown.gems')..': '..gemDisplayName(gem.id)),gem.stats) end
+  part(Localise('results.breakdown.items'),b.item,true)
+  if b.enchant then GameTooltip:AddLine(' '); part((Localise('results.breakdown.enchants')..': '..(b.enchant.name or '')),b.enchant.stats,true) end
+  for _,gem in ipairs(b.gems or {}) do GameTooltip:AddLine(' '); part((Localise('results.breakdown.gems')..': '..(gem.name or gemDisplayName(gem.id))),gem.stats,true) end
   GameTooltip:Show()
  end)
  row.itemHover:SetScript('OnLeave',function() GameTooltip:Hide() end)
@@ -224,13 +244,32 @@ local function makeRow(index)
   GameTooltip:ClearLines(); GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetText(row.item.slot or '',UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3])
   for rank,candidate in ipairs(row.item.topCandidates or {}) do
    local n=Client.GetItemInfo and Client.GetItemInfo(candidate.link) or candidate.link or Localise('results.unknown-item')
-   local c=qualityColor(candidate.link); GameTooltip:AddDoubleLine(n,string.format('%.2f',candidate.score or 0),c[1],c[2],c[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3])
+   local c=qualityColor(candidate.link); GameTooltip:AddDoubleLine(n..(candidate.where and (' · '..candidate.where) or ''),string.format('%.2f',candidate.score or 0),c[1],c[2],c[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3])
   end
   GameTooltip:Show()
  end)
  row.slotHover:SetScript('OnLeave',function() GameTooltip:Hide() end)
  row.scoreHover=CreateFrame('Button',nil,row)
- row.scoreHover:SetScript('OnEnter',function(self) row.itemHover:GetScript('OnEnter')(self) end)
+ row.scoreHover:SetScript('OnEnter',function(self)
+  if not row.item then return end
+  local b=row.item.scoreBreakdown or {}
+  GameTooltip:ClearLines(); GameTooltip:SetOwner(self,'ANCHOR_RIGHT')
+  local function lines(title,entries)
+   if not entries or #entries==0 then return end
+   if title then GameTooltip:AddLine(title,UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3]) end
+   local weighted,unweighted={},{}
+   for _,line in ipairs(entries) do if math.abs(line.score or 0)<0.0001 then unweighted[#unweighted+1]=line else weighted[#weighted+1]=line end end
+   for _,line in ipairs(weighted) do GameTooltip:AddDoubleLine(tostring(line.stat)..' ['..string.format('%.2f',line.value or 0)..']',string.format('%.2f',line.score or 0),UI.theme.text[1],UI.theme.text[2],UI.theme.text[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]) end
+   if #unweighted>0 then
+    GameTooltip:AddLine(Localise('results.breakdown.unweighted'),UI.theme.muted[1],UI.theme.muted[2],UI.theme.muted[3])
+    for _,line in ipairs(unweighted) do GameTooltip:AddDoubleLine(tostring(line.stat)..' ['..string.format('%.2f',line.value or 0)..']','—',UI.theme.text[1],UI.theme.text[2],UI.theme.text[3],UI.theme.muted[1],UI.theme.muted[2],UI.theme.muted[3]) end
+   end
+  end
+  lines(nil,b.item)
+  if b.enchant then GameTooltip:AddLine(' '); lines(Localise('results.breakdown.enchants')..': '..(b.enchant.name or ''),b.enchant.stats) end
+  for _,gem in ipairs(b.gems or {}) do GameTooltip:AddLine(' '); lines(Localise('results.breakdown.gems')..': '..(gem.name or gemDisplayName(gem.id)),gem.stats) end
+  GameTooltip:Show()
+ end)
  row.scoreHover:SetScript('OnLeave',function() GameTooltip:Hide() end)
  row.enchantHover=CreateFrame('Button',nil,row)
  row.enchantHover:SetScript('OnEnter',function(self)
@@ -242,13 +281,18 @@ local function makeRow(index)
    elseif (option.score or 0)>0 and #(option.reasons or {})==0 then eligible[#eligible+1]=option end
   end
   table.sort(eligible,function(a,b) if a.score~=b.score then return a.score>b.score end return (a.name or '')<(b.name or '') end)
-  local display=current
+  local display={}
+  for _,option in ipairs(current) do display[#display+1]=option end
   for index=1,math.min(5,#eligible) do display[#display+1]=eligible[index] end
+  local recommended
   for _,option in ipairs(display) do
-   local label=option.name or ''
-   if option.applied then label=label..' — '..Localise('enhancement.tooltip.applied') end
-   if option.name==row.item.idealEnchant then label=label..' — '..Localise('enhancement.tooltip.recommended') end
-   GameTooltip:AddDoubleLine(label,string.format('%.2f',option.score or 0),UI.theme.success[1],UI.theme.success[2],UI.theme.success[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]); preventTooltipLineWrap()
+   if #(option.reasons or {})==0 and (not recommended or (option.score or 0)>(recommended.score or 0)) then recommended=option end
+  end
+  for _,option in ipairs(display) do
+   local label='|cffffffff'..(option.name or '')..'|r'
+   if option.applied then label=label..' |cff29c763— '..Localise('enhancement.tooltip.applied')..'|r' end
+   if option==recommended then label=label..' |cff29c763— '..Localise('enhancement.tooltip.recommended')..'|r' end
+   GameTooltip:AddDoubleLine(label,string.format('%.2f',option.score or 0),UI.theme.white[1],UI.theme.white[2],UI.theme.white[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]); preventTooltipLineWrap()
    local stats=FormatIdealEnchantStats and FormatIdealEnchantStats(option.stats)
    if stats and stats~='' then GameTooltip:AddLine('  '..stats,0.82,0.82,0.82,false); preventTooltipLineWrap() end
    if option.proc and option.proc~='' then GameTooltip:AddLine('  '..option.proc,0.78,0.78,0.78,false); preventTooltipLineWrap() end
@@ -314,7 +358,7 @@ local function updateRow(row,item,index)
   local separator=totalSlots>2 and '\n' or '  ·  '
   row.gemText:SetText(gemColor..table.concat(lines,separator)..'|r')
  end
- row.scoreText:SetText(string.format('%.2f',item.score or 0))
+ row.scoreText:SetText(string.format('%+.2f',item.scoreDelta or 0))
  local label,kind=locationFor(item)
  row.locationText:SetText(label)
  local palette=kind=='good' and UI.theme.success or kind=='warn' and {0.88,0.70,0.18} or UI.theme.error

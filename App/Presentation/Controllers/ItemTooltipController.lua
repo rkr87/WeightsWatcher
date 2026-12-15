@@ -186,6 +186,7 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 			local setNames, seen = {}, {}
 			for _, result in ipairs(WeightsWatcher.BestSetTooltipEntries(link)) do
 				local name = WeightsWatcher.FormatProfileName(result.class, result.name)
+				if name then name = name:gsub("^%s+", "") end
 				if name and name ~= "" and not seen[name] then
 					seen[name] = true
 					setNames[#setNames + 1] = name

@@ -37,11 +37,15 @@ local function weightedStatLines(stats,scale)
  table.sort(lines,function(a,b) return a.stat<b.stat end)
  return lines
 end
-local function gemBreakdown(labels,scale)
+local function gemBreakdown(labels,scale,socketBonusStats)
  local result={}
  for index,gemID in ipairs(labels or {}) do
   local gem=GemCatalog.GetInfo(gemID)
   if gem and gem.info then result[#result+1]={index=index,id=gemID,stats=weightedStatLines(gem.info[2],scale)} end
+ end
+ if socketBonusStats then
+  local lines=weightedStatLines(socketBonusStats,scale)
+  if #lines>0 then result[#result+1]={name=Localise('results.breakdown.socket-bonus'),stats=lines} end
  end
  return result
 end
@@ -232,7 +236,7 @@ function WeightsWatcher.IdealizedItemVariants(link,class,scale,loc,slot,subtype,
   variants[#variants+1]={link=link,score=baseScore+(gems.score or 0)+(enchant.score or 0),stats=stats,loc=loc,
    idealEnchant=enchant.name or Localise('results.no-enchant'),enchantProc=enchant.proc,
    idealEnchantStats=copy(enchant.stats or {}),idealEnchantTooltipChoices=enchantTooltipChoices,idealEnchantAlternatives=copy(enchantAlternatives),idealGems=copy(gems.labels or {}),
-   scoreBreakdown={item=weightedStatLines(info.normalStats,scale),enchant={name=enchant.name or Localise('results.no-enchant'),stats=weightedStatLines(enchant.stats,scale)},gems=gemBreakdown(gems.labels,scale)},
+   scoreBreakdown={item=weightedStatLines(info.normalStats,scale),enchant={name=enchant.name or Localise('results.no-enchant'),stats=weightedStatLines(enchant.stats,scale)},gems=gemBreakdown(gems.labels,scale,gems.socketBonusActive and info.socketBonusStat or nil)},
    gemSlotCount=#(info.sockets or {}),bonusGemSlots=bonusGemSlots,idealBonusEnhancement=idealBonusEnhancement,
    socketBonusActive=gems.socketBonusActive and true or false}
  end end
