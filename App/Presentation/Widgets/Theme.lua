@@ -13,10 +13,10 @@ UI.theme={
 }
 local theme=UI.theme
 local boldFont='Interface\\AddOns\\WeightsWatcher\\App\\Presentation\\Fonts\\PTSansNarrow-Bold.ttf'
-local regularFont='Interface\\AddOns\\WeightsWatcher\\App\\Presentation\\Fonts\\PTSansNarrow-Regular.ttf'
+
 function UI.ThemeFont(object,size,bold)
  if not object or not object.SetFont then return end
- local ok=pcall(object.SetFont,object,bold and boldFont or regularFont,size or 14,'')
+ local ok=pcall(object.SetFont,object,boldFont,size or 14,'')
  if not ok and object.SetFontObject then pcall(object.SetFontObject,object,GameFontNormal) end
 end
 function UI.StylePanel(frame,fill,edge)
@@ -56,6 +56,13 @@ function UI.SetButtonActive(button,active)
  button._wwActive=active and true or false
  UI.StylePanel(button,button._wwActive and theme.accent or theme.bg2,button._wwActive and theme.accent or theme.border)
 end
+function UI.StyleCheckBox(box,checked,hover)
+ if not box then return end
+ local fill=checked and theme.accent or theme.bg2
+ local edge=checked and theme.accent or theme.border
+ if hover then fill=checked and theme.success or theme.accent; edge=theme.accentHover end
+ UI.StylePanel(box,fill,edge)
+end
 function UI.CreateCloseButton(parent,name)
  local button=CreateFrame('Button',name,parent)
  button:SetSize(22,22)
@@ -67,7 +74,80 @@ function UI.CreateCloseButton(parent,name)
  end
  return button
 end
+local function hideScrollArrow(arrow)
+ if not arrow then return end
+ if arrow.EnableMouse then arrow:EnableMouse(false) end
+ if arrow.SetAlpha then arrow:SetAlpha(0) end
+ if arrow.Hide then arrow:Hide() end
+ if arrow.GetRegions then for _,region in ipairs({arrow:GetRegions()}) do if region.SetAlpha then region:SetAlpha(0) end; if region.Hide then region:Hide() end end end
+ if arrow.HookScript and not arrow._wwHideScrollButtonHook then
+  arrow._wwHideScrollButtonHook=true
+  arrow:HookScript('OnShow',function(self) if self.EnableMouse then self:EnableMouse(false) end; if self.SetAlpha then self:SetAlpha(0) end; self:Hide() end)
+ end
+end
+local function themeNativeScrollBar(scroll)
+ if not scroll or not scroll.GetName then return nil end
+ local name=scroll:GetName(); local bar=name and _G[name..'ScrollBar']
+ if not bar then return nil end
+ if bar.SetWidth then bar:SetWidth(10) end
+ if bar.ClearAllPoints then bar:ClearAllPoints() end
+ if bar.SetPoint then bar:SetPoint('TOPLEFT',scroll,'TOPRIGHT',8,0); bar:SetPoint('BOTTOMLEFT',scroll,'BOTTOMRIGHT',8,0) end
+ UI.StylePanel(bar,theme.bg2,theme.border)
+ local thumb=(bar.GetName and _G[(bar:GetName() or '')..'ThumbTexture']) or (bar.GetThumbTexture and bar:GetThumbTexture())
+ if not thumb and bar.GetRegions then for _,region in ipairs({bar:GetRegions()}) do local rname=region and region.GetName and region:GetName() or ''; if rname:lower():find('thumb',1,true) then thumb=region; break end end end
+ if thumb then if thumb.SetTexture then thumb:SetTexture('Interface\\Buttons\\WHITE8x8') end; if thumb.SetVertexColor then thumb:SetVertexColor(theme.accent[1],theme.accent[2],theme.accent[3],1) end end
+ local function hideArrows()
+  local bases={name or '',bar.GetName and bar:GetName() or (name and name..'ScrollBar') or ''}
+  for _,base in ipairs(bases) do for _,suffix in ipairs({'ScrollUpButton','ScrollDownButton','UpButton','DownButton'}) do hideScrollArrow(_G[base..suffix]) end end
+  if scroll.GetChildren then
+   for _,child in ipairs({scroll:GetChildren()}) do
+    local childName=child.GetName and child:GetName() or ''
+    if childName:find('ScrollUpButton',1,true) or childName:find('ScrollDownButton',1,true) then hideScrollArrow(child) end
+   end
+  end
+  local seen={}
+  local function scan(parent,depth)
+   if not parent or depth>6 or seen[parent] or not parent.GetChildren then return end
+   seen[parent]=true
+   for _,child in ipairs({parent:GetChildren()}) do
+    local childName=child.GetName and child:GetName() or ''; local objectType=child.GetObjectType and child:GetObjectType() or ''
+    if objectType=='Button' or childName:find('ScrollUpButton',1,true) or childName:find('ScrollDownButton',1,true) then hideScrollArrow(child) end
+    scan(child,depth+1)
+   end
+  end
+  scan(bar,0)
+  if bar.GetRegions then for _,region in ipairs({bar:GetRegions()}) do if region~=thumb and region.GetObjectType and region:GetObjectType()=='Texture' then if region.SetAlpha then region:SetAlpha(0) end; if region.Hide then region:Hide() end end end end
+ end
+ local function refresh()
+  if ScrollFrame_UpdateScrollChildRect then ScrollFrame_UpdateScrollChildRect(scroll) end
+  local range=scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange() or 0
+  if range and range>1 then bar:Show() else bar:Hide() end
+  hideArrows()
+ end
+ local function move(delta)
+  local range=scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange() or 0
+  local offset=scroll.GetVerticalScroll and scroll:GetVerticalScroll() or 0
+  if scroll.SetVerticalScroll then scroll:SetVerticalScroll(math.max(0,math.min(range,offset-(delta or 0)*44))) end
+ end
+ if scroll.EnableMouseWheel then scroll:EnableMouseWheel(true); scroll:SetScript('OnMouseWheel',function(_,delta) move(delta) end) end
+ if scroll.HookScript then scroll:HookScript('OnShow',refresh); scroll:HookScript('OnSizeChanged',refresh); scroll:HookScript('OnVerticalScroll',refresh) end
+ if bar.HookScript then bar:HookScript('OnShow',hideArrows) end
+ hideArrows(); refresh()
+ return bar,refresh
+end
 function UI.CreateVerticalScrollBar(parent, scroll, content)
+	local native, nativeRefresh = themeNativeScrollBar(scroll)
+	if native then
+		if content and content.EnableMouseWheel then
+			content:EnableMouseWheel(true)
+			content:SetScript('OnMouseWheel', function(_, delta)
+				local range = scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange() or 0
+				local offset = scroll.GetVerticalScroll and scroll:GetVerticalScroll() or 0
+				if scroll.SetVerticalScroll then scroll:SetVerticalScroll(math.max(0, math.min(range, offset - delta * 44))) end
+			end)
+		end
+		return native, nativeRefresh
+	end
 	local track=CreateFrame('Frame',nil,parent)
 	track:SetWidth(10)
 	track:SetPoint('TOPLEFT',scroll,'TOPRIGHT',8,0)
@@ -84,7 +164,7 @@ function UI.CreateVerticalScrollBar(parent, scroll, content)
  local thumb=slider:CreateTexture(nil,'OVERLAY')
  thumb:SetTexture('Interface\\Buttons\\WHITE8x8')
  thumb:SetVertexColor(theme.accent[1],theme.accent[2],theme.accent[3],1)
- thumb:SetSize(8,46)
+ thumb:SetSize(10,46)
  slider:SetThumbTexture(thumb)
  local function refresh()
   local viewport=scroll:GetHeight() or 0
@@ -94,11 +174,11 @@ function UI.CreateVerticalScrollBar(parent, scroll, content)
   slider:SetValue(math.max(0,math.min(maximum,scroll:GetVerticalScroll() or 0)))
   local thumbHeight=contentHeight>0 and math.max(22,math.floor(viewport*viewport/contentHeight)) or 46
   thumb:SetHeight(math.min(math.max(22,viewport),thumbHeight))
-  if maximum>0 then slider:Show() else slider:Hide() end
+  if maximum>0 then track:Show(); slider:Show() else track:Hide(); slider:Hide() end
  end
  local function move(delta)
   local maximum=math.max(0,(content:GetHeight() or 0)-(scroll:GetHeight() or 0))
-  slider:SetValue(math.max(0,math.min(maximum,(scroll:GetVerticalScroll() or 0)-delta*48)))
+  slider:SetValue(math.max(0,math.min(maximum,(scroll:GetVerticalScroll() or 0)-delta*44)))
  end
  slider:SetScript('OnValueChanged',function(_,value) scroll:SetVerticalScroll(value) end)
  scroll:EnableMouseWheel(true)
