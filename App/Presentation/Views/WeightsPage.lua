@@ -88,8 +88,8 @@ function WeightsWatcher.CreateWeightsPage(parent)
   button:SetScript("OnLeave",refresh)
   return refresh,button
  end
- local refreshSetFlag,setFlagButton=profileFlag("includeInSet","weights.include-in-set",94,profileButton,4)
- local refreshTooltipFlag=profileFlag("showInTooltips","weights.show-in-tooltips",94,setFlagButton,2)
+ local refreshSetFlag,setFlagButton=profileFlag("includeInSet","weights.include-in-set",128,profileButton,4)
+ local refreshTooltipFlag=profileFlag("showInTooltips","weights.show-in-tooltips",108,setFlagButton,2)
  local profileMenu=CreateFrame("Frame","WWProfileDropdownMenu",page); profileMenu:SetWidth(200); profileMenu:SetFrameStrata("DIALOG"); if page.GetFrameLevel and profileMenu.SetFrameLevel then local level=page:GetFrameLevel(); if type(level)=="number" then profileMenu:SetFrameLevel(level+20) end end; UI.StylePanel(profileMenu,UI.theme.bg2,UI.theme.accent); profileMenu:SetPoint("TOPLEFT",profileButton,"BOTTOMLEFT",0,0); profileMenu:Hide()
  local menuRows={}
  local newProfilePanel=CreateFrame("Frame",nil,page); newProfilePanel:SetPoint("TOPLEFT",page,"TOPLEFT",16,-60); newProfilePanel:SetPoint("TOPRIGHT",page,"TOPRIGHT",-16,-60); newProfilePanel:SetHeight(40); UI.StylePanel(newProfilePanel,UI.theme.bg2,UI.theme.accent); newProfilePanel:Hide()
