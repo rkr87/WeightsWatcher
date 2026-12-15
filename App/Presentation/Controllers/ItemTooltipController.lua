@@ -346,6 +346,16 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 			end
 		end
 
+		-- The client can leave tooltip text rows non-wrapping, which clips long
+		-- native item descriptions (for example, long "Use:" effects). Re-enable
+		-- wrapping for the complete item tooltip, not just lines added by us.
+		if type(ttname) == "string" and type(getglobal) == "function" then
+			for line = 1, tooltip:NumLines() do
+				local text = getglobal(ttname .. "TextLeft" .. line)
+				if text and text.SetWordWrap then text:SetWordWrap(true) end
+			end
+		end
+
 		tooltip:Show()
 	end
 end
