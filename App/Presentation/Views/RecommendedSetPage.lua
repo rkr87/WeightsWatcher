@@ -107,7 +107,7 @@ local profileMenuEntries={}
 local header=CreateFrame('Frame',nil,frame)
 header:SetPoint('TOPLEFT',frame,'TOPLEFT',7,-58); header:SetPoint('TOPRIGHT',frame,'TOPRIGHT',-22,-58); header:SetHeight(24)
 UI.StylePanel(header,{0.13,0.13,0.13,1},{0.22,0.22,0.22,1})
-local columns={{Localise('results.slot'),0,0.06},{Localise('results.item'),0.06,0.26},{Localise('results.enchant'),0.32,0.24},{Localise('results.gems'),0.56,0.24},{Localise('results.location'),0.80,0.12},{Localise('results.score'),0.92,0.08}}
+local columns={{Localise('results.slot'),0,0.09},{Localise('results.item'),0.09,0.23},{Localise('results.enchant'),0.32,0.24},{Localise('results.gems'),0.56,0.24},{Localise('results.location'),0.80,0.12},{Localise('results.score'),0.92,0.08}}
 local ROW_HEIGHT_SINGLE=21
 local ROW_HEIGHT=32
 local ROW_HEIGHT_MAX=66
@@ -231,7 +231,7 @@ local function makeRow(index)
   for _,candidate in ipairs(row.item.topCandidates or {}) do
    if (candidate.score or 0)>0 then
     local n=Client.GetItemInfo and Client.GetItemInfo(candidate.link) or candidate.link or Localise('results.unknown-item')
-    local c=qualityColor(candidate.link); GameTooltip:AddDoubleLine(n..(candidate.where and (' · '..candidate.where) or ''),string.format('%.2f',candidate.score or 0),c[1],c[2],c[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3])
+    local c=qualityColor(candidate.link); GameTooltip:AddDoubleLine(n,string.format('%.2f',candidate.score or 0),c[1],c[2],c[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3])
     shown=shown+1; if shown>=5 then break end
    end
   end
@@ -266,37 +266,66 @@ local function makeRow(index)
  row.enchantHover:SetScript('OnEnter',function(self)
   if not row.item then return end
   GameTooltip:ClearLines(); GameTooltip:SetOwner(self,'ANCHOR_RIGHT')
-  local current,eligible={},{}
-  local seen={}
+  local all,seen={},{}
   local function optionKey(option)
-   if option.enchantID then return 'id:'..tostring(option.enchantID) end
-   local keys={}; for stat,value in pairs(option.stats or {}) do keys[#keys+1]=tostring(stat)..'='..tostring(value) end; table.sort(keys)
-   return table.concat(keys,';')
+   return option.enchantID and ('id:'..tostring(option.enchantID)) or ('name:'..tostring(option.name or ''))
   end
-  for _,option in ipairs(row.item.idealEnchantAlternatives or {}) do
+  local function addOption(option)
    local key=optionKey(option)
-   if not seen[key] then
-    seen[key]=true
-    if option.applied then current[#current+1]=option
-    elseif (option.score or 0)>0 and #(option.reasons or {})==0 then eligible[#eligible+1]=option end
-   end
+   if not seen[key] then seen[key]=true; all[#all+1]=option end
   end
-  table.sort(eligible,function(a,b) if a.score~=b.score then return a.score>b.score end return (a.name or '')<(b.name or '') end)
+  for _,option in ipairs(row.item.idealEnchantAlternatives or {}) do addOption(option) end
+  for _,option in ipairs(row.item.idealEnchantTooltipChoices or {}) do addOption(option) end
+  local function professionOnly(option)
+   local codes=option.reasonCodes or {}
+   if #codes==0 then return false end
+   for _,code in ipairs(codes) do
+    if code~='profession' and code~='profession-skill' then return false end
+   end
+   return true
+  end
+  local current,eligible,professionRestricted={}, {}, {}
+  local recommendedName=row.item.idealEnchant
+  local recommendedOption
+  for _,option in ipairs(all) do
+   if option.name==recommendedName and #(option.reasons or {})==0 then recommendedOption=option end
+   if option.applied then current[#current+1]=option
+   elseif (option.score or 0)>0 and #(option.reasons or {})==0 then eligible[#eligible+1]=option
+   elseif (option.score or 0)>0 and professionOnly(option) then professionRestricted[#professionRestricted+1]=option end
+  end
+  table.sort(eligible,function(a,b) if (a.score or 0)~=(b.score or 0) then return (a.score or 0)>(b.score or 0) end return (a.name or '')<(b.name or '') end)
+  table.sort(professionRestricted,function(a,b) if (a.score or 0)~=(b.score or 0) then return (a.score or 0)>(b.score or 0) end return (a.name or '')<(b.name or '') end)
+  local picked={}
+  for index=1,math.min(5,#eligible) do picked[#picked+1]=eligible[index] end
+  local recommendedPicked=false
+  for _,option in ipairs(picked) do if option.name==recommendedName then recommendedPicked=true end end
+  if recommendedOption and not recommendedPicked then
+   if #picked>=5 then picked[#picked]=recommendedOption else picked[#picked+1]=recommendedOption end
+  end
+  -- Profession-gated options are disclosure, not recommendations: show every
+  -- level/item-level-valid one even when its raw score falls outside the top five.
+  for _,option in ipairs(professionRestricted) do picked[#picked+1]=option end
   local display={}
   for _,option in ipairs(current) do display[#display+1]=option end
-  for index=1,math.min(5,#eligible) do display[#display+1]=eligible[index] end
-  local recommended
-  for _,option in ipairs(display) do
-   if #(option.reasons or {})==0 and (not recommended or (option.score or 0)>(recommended.score or 0)) then recommended=option end
+  for _,option in ipairs(picked) do
+   local duplicate=false
+   for _,shown in ipairs(display) do if optionKey(shown)==optionKey(option) then duplicate=true; break end end
+   if not duplicate then display[#display+1]=option end
   end
+  table.sort(display,function(a,b)
+   if (a.score or 0)~=(b.score or 0) then return (a.score or 0)>(b.score or 0) end
+   if a.applied~=b.applied then return a.applied end
+   return (a.name or '')<(b.name or '')
+  end)
   for _,option in ipairs(display) do
    local label='|cffffffff'..(option.name or '')..'|r'
    if option.applied then label=label..' |cff29c763— '..Localise('enhancement.tooltip.applied')..'|r' end
-   if option==recommended then label=label..' |cff29c763— '..Localise('enhancement.tooltip.recommended')..'|r' end
+   if option.name==recommendedName and #(option.reasons or {})==0 then label=label..' |cff29c763— '..Localise('enhancement.tooltip.recommended')..'|r' end
    GameTooltip:AddDoubleLine(label,string.format('%.2f',option.score or 0),UI.theme.white[1],UI.theme.white[2],UI.theme.white[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]); preventTooltipLineWrap()
    local stats=FormatIdealEnchantStats and FormatIdealEnchantStats(option.stats)
    if stats and stats~='' then GameTooltip:AddLine('  '..stats,0.82,0.82,0.82,false); preventTooltipLineWrap() end
    if option.proc and option.proc~='' then GameTooltip:AddLine('  '..option.proc,0.78,0.78,0.78,false); preventTooltipLineWrap() end
+   if #(option.reasons or {})>0 then GameTooltip:AddLine('  '..table.concat(option.reasons,'; '),UI.theme.muted[1],UI.theme.muted[2],UI.theme.muted[3],true); preventTooltipLineWrap() end
   end
   GameTooltip:Show()
  end)

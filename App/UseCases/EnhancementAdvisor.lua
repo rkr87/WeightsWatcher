@@ -52,35 +52,39 @@ local function optionExpansion(option)
  return option.expansion or (option.legacy and 'Classic' or 'Wrath of the Lich King')
 end
 local function optionReasons(option,loc,itemLevel,itemQuality,characterLevel)
- local reasons={}
+ local reasons,codes={},{}
+ local function add(code,key,args)
+  codes[#codes+1]=code
+  reasons[#reasons+1]=Localise(key,args)
+ end
  local heirloom=itemQuality==7 or itemQuality=='7'
  local classicHeirloom=heirloom and optionExpansion(option)=='Classic'
  if option.minItemLevel and not classicHeirloom and type(itemLevel)=='number' and itemLevel<option.minItemLevel then
-  reasons[#reasons+1]=Localise('enhancement.reason.item-level',{level=option.minItemLevel})
+  add('item-level','enhancement.reason.item-level',{level=option.minItemLevel})
  end
  if option.minCharacterLevel and type(characterLevel)=='number' and characterLevel<option.minCharacterLevel then
-  reasons[#reasons+1]=Localise('enhancement.reason.character-level',{level=option.minCharacterLevel})
+  add('character-level','enhancement.reason.character-level',{level=option.minCharacterLevel})
  end
  if option.profession and not WeightsWatcher.HasProfession(option.profession) then
-  reasons[#reasons+1]=Localise('enhancement.reason.profession',{profession=option.profession})
+  add('profession','enhancement.reason.profession',{profession=option.profession})
  end
  if option.minProfessionSkill and option.profession and WeightsWatcher.HasProfession(option.profession)
    and not WeightsWatcher.HasProfessionAtSkill(option.profession,option.minProfessionSkill) then
-  reasons[#reasons+1]=Localise('enhancement.reason.profession-skill',{profession=option.profession,skill=option.minProfessionSkill})
+  add('profession-skill','enhancement.reason.profession-skill',{profession=option.profession,skill=option.minProfessionSkill})
  end
  local required=option.requiredRep
  if required then
   local actual=ClientState.GetReputationStanding and ClientState.GetReputationStanding(required.faction)
   local needed=type(required.standing)=='number' and required.standing or standingIDs[required.standing] or 8
   if type(actual)~='number' or actual<needed then
-   reasons[#reasons+1]=Localise('enhancement.reason.reputation',{faction=required.faction,standing=standingNames[needed] or tostring(required.standing)})
+   add('reputation','enhancement.reason.reputation',{faction=required.faction,standing=standingNames[needed] or tostring(required.standing)})
   end
  end
  if optionExpansion(option)~='Classic' and (itemQuality==7 or itemQuality=='7') then
-  reasons[#reasons+1]=Localise('enhancement.reason.heirloom')
+  add('heirloom','enhancement.reason.heirloom')
  end
- if option.twoHanded and loc~='INVTYPE_2HWEAPON' then reasons[#reasons+1]=Localise('enhancement.reason.two-handed') end
- return reasons
+ if option.twoHanded and loc~='INVTYPE_2HWEAPON' then add('two-handed','enhancement.reason.two-handed') end
+ return reasons,codes
 end
 local function scoreOption(option,scale)
  return weightStats(option.stats or {},scale)
@@ -105,8 +109,8 @@ function WeightsWatcher.IdealEnchantTooltipChoices(slot,loc,scale,subtype,itemLe
   local heirloomBlocked=optionExpansion(option)~='Classic' and (itemQuality==7 or itemQuality=='7')
   local weaponBlocked=option.twoHanded and loc~='INVTYPE_2HWEAPON'
   if levelOK and characterLevelOK and not heirloomBlocked and not weaponBlocked then
-   local reasons=optionReasons(option,loc,itemLevel,itemQuality,characterLevel)
-   result[#result+1]={name=optionName(option),score=scoreOption(option,scale),reasons=reasons,stats=option.stats or {},proc=option.proc,expansion=optionExpansion(option),enchantID=option.enchantID}
+   local reasons,reasonCodes=optionReasons(option,loc,itemLevel,itemQuality,characterLevel)
+   result[#result+1]={name=optionName(option),score=scoreOption(option,scale),reasons=reasons,reasonCodes=reasonCodes,stats=option.stats or {},proc=option.proc,expansion=optionExpansion(option),enchantID=option.enchantID}
   end
  end
  table.sort(result,function(a,b)

@@ -185,10 +185,18 @@ local function rankedEnchantAlternatives(link,choices,scale)
   end
   result[#result+1]=current
  end
+ if current then seen[tostring(current.enchantID or current.name or currentID)]=true end
+ local function professionOnly(choice)
+  local codes=choice.reasonCodes or {}
+  if #codes==0 then return false end
+  for _,code in ipairs(codes) do if code~='profession' and code~='profession-skill' then return false end end
+  return true
+ end
  local better={}
  for _,choice in ipairs(choices or {}) do
   local key=tostring(choice.enchantID or choice.name or '')
-  if not seen[key] and not matchesApplied(choice) and (choice.score or 0)>0 and #(choice.reasons or {})==0 then
+  if not seen[key] and not matchesApplied(choice) and (choice.score or 0)>0
+    and (#(choice.reasons or {})==0 or professionOnly(choice)) then
    better[#better+1]=copy(choice); seen[key]=true
   end
  end
