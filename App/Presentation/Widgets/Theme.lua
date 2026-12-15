@@ -87,17 +87,27 @@ function UI.CreateVerticalScrollBar(parent, scroll, content)
  thumb:SetSize(8,46)
  slider:SetThumbTexture(thumb)
  local function refresh()
-  local maximum=math.max(0,(content:GetHeight() or 0)-(scroll:GetHeight() or 0))
+  local viewport=scroll:GetHeight() or 0
+  local contentHeight=content:GetHeight() or 0
+  local maximum=math.max(0,contentHeight-viewport)
   slider:SetMinMaxValues(0,maximum)
   slider:SetValue(math.max(0,math.min(maximum,scroll:GetVerticalScroll() or 0)))
+  local thumbHeight=contentHeight>0 and math.max(22,math.floor(viewport*viewport/contentHeight)) or 46
+  thumb:SetHeight(math.min(math.max(22,viewport),thumbHeight))
   if maximum>0 then slider:Show() else slider:Hide() end
+ end
+ local function move(delta)
+  local maximum=math.max(0,(content:GetHeight() or 0)-(scroll:GetHeight() or 0))
+  slider:SetValue(math.max(0,math.min(maximum,(scroll:GetVerticalScroll() or 0)-delta*48)))
  end
  slider:SetScript('OnValueChanged',function(_,value) scroll:SetVerticalScroll(value) end)
  scroll:EnableMouseWheel(true)
- scroll:SetScript('OnMouseWheel',function(_,delta)
-  local maximum=math.max(0,(content:GetHeight() or 0)-(scroll:GetHeight() or 0))
-  slider:SetValue(math.max(0,math.min(maximum,(scroll:GetVerticalScroll() or 0)-delta*48)))
- end)
+ scroll:SetScript('OnMouseWheel',function(_,delta) move(delta) end)
+ if content.EnableMouseWheel then content:EnableMouseWheel(true); content:SetScript('OnMouseWheel',function(_,delta) move(delta) end) end
+ scroll:SetScript('OnVerticalScroll',function(_,offset) slider:SetValue(offset or 0); refresh() end)
+ scroll:SetScript('OnSizeChanged',refresh)
+ content:SetScript('OnSizeChanged',refresh)
+ scroll:HookScript('OnShow',refresh)
  return slider,refresh
 end
 function UI.CreateScrollFrame(parent,name)

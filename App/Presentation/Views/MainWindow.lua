@@ -8,6 +8,7 @@ function WeightsWatcher.CreateMainWindow()
 -- Unified PrioCast-inspired shell for settings, weights/targets and set recommendations.
 local UI=WeightsWatcher.UITheme
 local theme=UI.theme
+local settings=WeightsWatcher.Services and WeightsWatcher.Services.settings
 local main=CreateFrame('Frame','WWMainWindow',UIParent)
 main:SetWidth(940); main:SetHeight(690); main:SetFrameStrata('DIALOG'); main:SetMovable(true); main:EnableMouse(true)
 main:SetResizable(true); main:SetMinResize(MAIN_WINDOW_MIN_WIDTH,MAIN_WINDOW_MIN_HEIGHT); main:SetMaxResize(MAIN_WINDOW_MAX_WIDTH,MAIN_WINDOW_MAX_HEIGHT)
@@ -27,27 +28,36 @@ local titlebar=CreateFrame('Frame',nil,main)
 titlebar:SetPoint('TOPLEFT',main,'TOPLEFT',1,-1); titlebar:SetPoint('TOPRIGHT',main,'TOPRIGHT',-1,-1); titlebar:SetHeight(36)
 UI.StylePanel(titlebar,theme.bg2,theme.border)
 titlebar:EnableMouse(true); titlebar:RegisterForDrag('LeftButton')
-titlebar:SetScript('OnDragStart',function() main:StartMoving() end); titlebar:SetScript('OnDragStop',function() main:StopMovingOrSizing() end)
+titlebar:SetScript('OnDragStart',function() main:StartMoving() end); titlebar:SetScript('OnDragStop',function() main:StopMovingOrSizing(); if settings and settings.SaveWindowGeometry then settings:SaveWindowGeometry(main:GetWidth(),main:GetHeight(),main:GetLeft(),main:GetBottom()) end end)
 local title=fontString(titlebar,'LEFT',titlebar,'LEFT',12,0,18,true,theme.accent,'LEFT')
 title:SetText(Localise('window.title'))
 local close=UI.CreateCloseButton(titlebar,'WWMainWindowCloseButton'); close:SetPoint('RIGHT',titlebar,'RIGHT',-7,0)
-local resizeGrip=CreateFrame('Button','WWMainWindowResizeGrip',main)
-resizeGrip:SetSize(18,18); resizeGrip:SetPoint('BOTTOMRIGHT',main,'BOTTOMRIGHT',-2,2)
-local gripLines={}
-for index=1,3 do
- local line=resizeGrip:CreateTexture(nil,'OVERLAY')
- line:SetTexture('Interface\\Buttons\\WHITE8x8')
- line:SetSize(2,7)
- line:SetPoint('BOTTOMRIGHT',resizeGrip,'BOTTOMRIGHT',-3-(index-1)*4,3)
- line:SetRotation(math.pi/4)
- line:SetVertexColor(theme.muted[1],theme.muted[2],theme.muted[3],0.9)
- gripLines[index]=line
+local resizeHandles={}
+local function addResizeHandle(name,direction,width,height,points)
+ local handle=CreateFrame('Button',name,main)
+ if width then handle:SetWidth(width) end
+ if height then handle:SetHeight(height) end
+ for _,point in ipairs(points) do handle:SetPoint(unpack(point)) end
+ handle:RegisterForClicks('LeftButtonUp')
+ local line=handle:CreateTexture(nil,'OVERLAY')
+ line:SetTexture('Interface\\Buttons\\WHITE8x8'); line:SetAllPoints(handle)
+ line:SetVertexColor(theme.accent[1],theme.accent[2],theme.accent[3],0)
+ handle:SetScript('OnMouseDown',function(_,button) if button=='LeftButton' then main:StartSizing(direction) end end)
+ handle:SetScript('OnMouseUp',function() main:StopMovingOrSizing(); if settings and settings.SaveWindowGeometry then settings:SaveWindowGeometry(main:GetWidth(),main:GetHeight(),main:GetLeft(),main:GetBottom()) end end)
+ handle:SetScript('OnEnter',function() line:SetVertexColor(theme.accent[1],theme.accent[2],theme.accent[3],0.45) end)
+ handle:SetScript('OnLeave',function() line:SetVertexColor(theme.accent[1],theme.accent[2],theme.accent[3],0) end)
+ resizeHandles[#resizeHandles+1]=handle
+ return handle
 end
-resizeGrip:SetScript('OnMouseDown',function(_,button) if button=='LeftButton' then main:StartSizing('BOTTOMRIGHT') end end)
-resizeGrip:SetScript('OnMouseUp',function() main:StopMovingOrSizing() end)
+addResizeHandle('WWMainWindowResizeN','TOP',nil,7,{{'TOPLEFT',main,'TOPLEFT',8,-34},{'TOPRIGHT',main,'TOPRIGHT',-8,-34}})
+addResizeHandle('WWMainWindowResizeS','BOTTOM',nil,7,{{'BOTTOMLEFT',main,'BOTTOMLEFT',8,2},{'BOTTOMRIGHT',main,'BOTTOMRIGHT',-8,2}})
+addResizeHandle('WWMainWindowResizeE','RIGHT',7,nil,{{'TOPRIGHT',main,'TOPRIGHT',-2,-42},{'BOTTOMRIGHT',main,'BOTTOMRIGHT',-2,8}})
+addResizeHandle('WWMainWindowResizeW','LEFT',7,nil,{{'TOPLEFT',main,'TOPLEFT',2,-42},{'BOTTOMLEFT',main,'BOTTOMLEFT',2,8}})
+addResizeHandle('WWMainWindowResizeNE','TOPRIGHT',14,14,{{'TOPRIGHT',main,'TOPRIGHT',-2,-34}})
+addResizeHandle('WWMainWindowResizeNW','TOPLEFT',14,14,{{'TOPLEFT',main,'TOPLEFT',2,-34}})
+addResizeHandle('WWMainWindowResizeSE','BOTTOMRIGHT',14,14,{{'BOTTOMRIGHT',main,'BOTTOMRIGHT',-2,2}})
+addResizeHandle('WWMainWindowResizeSW','BOTTOMLEFT',14,14,{{'BOTTOMLEFT',main,'BOTTOMLEFT',2,2}})
 main:SetScript('OnMouseUp',function() main:StopMovingOrSizing() end)
-resizeGrip:SetScript('OnEnter',function() for _,line in ipairs(gripLines) do line:SetVertexColor(theme.accentHover[1],theme.accentHover[2],theme.accentHover[3],1) end end)
-resizeGrip:SetScript('OnLeave',function() for _,line in ipairs(gripLines) do line:SetVertexColor(theme.muted[1],theme.muted[2],theme.muted[3],0.9) end end)
 local tabs={}
 local names={{'config',Localise('window.configuration')},{'weights',Localise('window.weights')},{'set',Localise('window.recommended')}}
 for index,entry in ipairs(names) do
@@ -59,8 +69,8 @@ for index,entry in ipairs(names) do
 end
 local statusFooter=fontString(main,'BOTTOMLEFT',main,'BOTTOMLEFT',14,8,10,false,theme.muted,'LEFT')
 local pageArea=CreateFrame('Frame','WWMainPageArea',main)
-pageArea:SetPoint('TOPLEFT',main,'TOPLEFT',12,-76); pageArea:SetPoint('BOTTOMRIGHT',main,'BOTTOMRIGHT',-12,70)
-UI.StylePanel(pageArea,{0.07,0.07,0.07,0.92},theme.border)
+pageArea:SetPoint('TOPLEFT',main,'TOPLEFT',12,-76); pageArea:SetPoint('BOTTOMRIGHT',main,'BOTTOMRIGHT',-12,12)
+UI.StylePanel(pageArea,theme.bg,theme.border)
 if ww_config then ww_config:Hide() end
 if ww_weights then ww_weights:Hide() end
 local pageFrames={
@@ -129,10 +139,8 @@ if scoreTile then
  scoreTile:SetScript('OnLeave',function() GameTooltip:Hide() end)
 end
 local recalc=UI.CreateButton(sticky,'WWMainRecalculateButton',Localise('window.recalculate'),104,25,false)
-recalc:SetPoint('RIGHT',sticky,'RIGHT',-116,0); recalc:SetScript('OnClick',function() WeightsWatcher.BestSet() end)
-local cancel=UI.CreateButton(sticky,'WWMainCancelButton',Localise('window.cancel'),105,25,false)
-cancel:SetPoint('RIGHT',sticky,'RIGHT',0,0); cancel:SetScript('OnClick',function() if WeightsWatcher.CancelMainWindowSearch then WeightsWatcher.CancelMainWindowSearch() end end)
-cancel:Disable()
+recalc:SetPoint('RIGHT',sticky,'RIGHT',-8,0)
+recalc:SetScript('OnClick',function() if WeightsWatcher.searchRunning then if WeightsWatcher.CancelMainWindowSearch then WeightsWatcher.CancelMainWindowSearch() end else WeightsWatcher.BestSet() end end)
 function WeightsWatcher.SetMainWindowStatus(message,kind)
  if not message or message=='' then statusFooter:SetText(Localise('window.footer')); statusFooter:SetTextColor(theme.muted[1],theme.muted[2],theme.muted[3]); return end
  statusFooter:SetText(message)
@@ -140,7 +148,7 @@ function WeightsWatcher.SetMainWindowStatus(message,kind)
  statusFooter:SetTextColor(color[1],color[2],color[3])
 end
 function WeightsWatcher.SetMainWindowSearchState(running)
- if running then cancel:Enable() else cancel:Disable() end
+ recalc:SetText(running and Localise('window.cancel') or Localise('window.recalculate'))
  if WeightsWatcher.RefreshBestSetResults then WeightsWatcher.RefreshBestSetResults() end
 end
 function WeightsWatcher.RefreshMainWindowSummary(result)
@@ -173,7 +181,7 @@ local function applyTab(key)
   if name==key then page:Show() else page:Hide() end
   UI.SetButtonActive(tabs[name],name==key)
  end
- if key=='set' then sticky:Show() else sticky:Hide() end
+ sticky:Hide()
  ww_mainWindowSwitching=false
  if key=='set' and WeightsWatcher.RefreshBestSetResults then WeightsWatcher.RefreshBestSetResults() end
 end
@@ -211,17 +219,20 @@ if UISpecialFrames then
  table.insert(UISpecialFrames,'WWMainWindow')
 end
 local sizeApplied=false
-local settings=WeightsWatcher.Services and WeightsWatcher.Services.settings
 main:SetScript('OnShow',function()
  if sizeApplied or not settings or not settings.GetWindowSize then return end
- local size=settings.GetWindowSize()
- if type(size)=='table' and type(size.width)=='number' and type(size.height)=='number' then
-  main:SetSize(math.max(MAIN_WINDOW_MIN_WIDTH,math.min(MAIN_WINDOW_MAX_WIDTH,size.width)),math.max(MAIN_WINDOW_MIN_HEIGHT,math.min(MAIN_WINDOW_MAX_HEIGHT,size.height)))
+ local geometry=settings.GetWindowGeometry and settings.GetWindowGeometry() or settings.GetWindowSize()
+ if type(geometry)=='table' and type(geometry.width)=='number' and type(geometry.height)=='number' then
+  main:SetSize(math.max(MAIN_WINDOW_MIN_WIDTH,math.min(MAIN_WINDOW_MAX_WIDTH,geometry.width)),math.max(MAIN_WINDOW_MIN_HEIGHT,math.min(MAIN_WINDOW_MAX_HEIGHT,geometry.height)))
+  if type(geometry.left)=='number' and type(geometry.bottom)=='number' then main:ClearAllPoints(); main:SetPoint('BOTTOMLEFT',UIParent,'BOTTOMLEFT',geometry.left,geometry.bottom) end
  end
  sizeApplied=true
 end)
 main:SetScript('OnSizeChanged',function(_,width,height)
- if settings and settings.SaveWindowSize and width>=MAIN_WINDOW_MIN_WIDTH and height>=MAIN_WINDOW_MIN_HEIGHT then settings.SaveWindowSize(width,height) end
+ if settings and width>=MAIN_WINDOW_MIN_WIDTH and height>=MAIN_WINDOW_MIN_HEIGHT then
+  if settings.SaveWindowGeometry then settings:SaveWindowGeometry(width,height,main:GetLeft(),main:GetBottom())
+  elseif settings.SaveWindowSize then settings:SaveWindowSize(width,height) end
+ end
 end)
 function WeightsWatcher.MainWindowTab() return currentTab end
 for key,page in pairs(pageFrames) do if page then page:Hide() end; UI.SetButtonActive(tabs[key],key=='weights') end
