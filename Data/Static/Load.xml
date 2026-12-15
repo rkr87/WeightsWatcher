@@ -1,0 +1,7 @@
+<!-- Locale-specific game metadata and static enhancement catalogs. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Include file="enUS\Load.xml" />
+    <Script file="GemCatalog.lua" />
+    <Script file="DefaultProfiles.lua" />
+    <Script file="EnhancementCatalog.lua" />
+</Ui>

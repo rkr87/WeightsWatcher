@@ -1,0 +1,4 @@
+<!-- App/EntryPoints/Events layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="AddonEvents.lua" />
+</Ui>

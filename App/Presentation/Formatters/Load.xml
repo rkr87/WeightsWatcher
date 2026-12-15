@@ -1,0 +1,5 @@
+<!-- App/Presentation/Formatters layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="EnchantStatFormatter.lua" />
+    <Script file="ProfileNameFormatter.lua" />
+</Ui>

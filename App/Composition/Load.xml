@@ -1,0 +1,5 @@
+<!-- App/Composition layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="InitializeStaticData.lua" />
+    <Script file="BuildApplication.lua" />
+</Ui>

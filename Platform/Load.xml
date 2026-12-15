@@ -1,0 +1,15 @@
+<!-- WoW client adapters, addon event bootstrap, and hidden tooltip frame. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <GameTooltip name="WeightsWatcherHiddenTooltip" inherits="GameTooltipTemplate">
+        <Scripts>
+            <Onload>
+                self:SetOwner(WorldFrame, "ANCHOR_NONE");
+            </Onload>
+        </Scripts>
+    </GameTooltip>
+    <Script file="Addon.lua" />
+    <Script file="ClientInput.lua" />
+    <Script file="ChatOutput.lua" />
+    <Script file="WeightsWatcher.lua" />
+    <Script file="ItemStatReader.lua" />
+</Ui>

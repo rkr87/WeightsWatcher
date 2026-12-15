@@ -1,0 +1,9 @@
+<!-- Addon bootstrap and layers: Shared, Platform, Domain, Data, then App. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="Init.lua" />
+    <Include file="Shared\Load.xml" />
+    <Include file="Platform\Load.xml" />
+    <Include file="Domain\Load.xml" />
+    <Include file="Data\Load.xml" />
+    <Include file="App\Load.xml" />
+</Ui>

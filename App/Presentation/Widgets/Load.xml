@@ -1,0 +1,4 @@
+<!-- Reusable presentation widgets. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="Theme.lua" />
+</Ui>

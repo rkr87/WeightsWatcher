@@ -1,0 +1,8 @@
+<!-- Application modules in dependency order: workflows, localisation, UI, composition, inputs. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Include file="UseCases\Load.xml" />
+    <Include file="Localisation\Load.xml" />
+    <Include file="Presentation\Load.xml" />
+    <Include file="Composition\Load.xml" />
+    <Include file="EntryPoints\Load.xml" />
+</Ui>

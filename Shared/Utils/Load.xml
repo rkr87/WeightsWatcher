@@ -1,0 +1,4 @@
+<!-- Shared utility primitives and language-neutral text registry. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="TextDictionary.lua" />
+</Ui>

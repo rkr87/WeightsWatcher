@@ -1,0 +1,11 @@
+<!-- App/UseCases layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="SettingsService.lua" />
+    <Script file="ItemScoringService.lua" />
+    <Script file="ItemParserService.lua" />
+    <Script file="EnhancementAdvisor.lua" />
+    <Script file="SetItemScorer.lua" />
+    <Script file="IdealGearAdvisor.lua" />
+    <Script file="SetOptimizer.lua" />
+    <Script file="SetAdvisor.lua" />
+</Ui>

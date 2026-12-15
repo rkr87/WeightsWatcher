@@ -1,0 +1,7 @@
+<!-- Application-owned messages and client-language text catalogs. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="Localise.lua" />
+    <Script file="GameTextRegistry.lua" />
+    <Include file="enUS\Load.xml" />
+    <Script file="enUS.lua" />
+</Ui>

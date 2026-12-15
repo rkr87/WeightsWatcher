@@ -1,0 +1,7 @@
+<!-- Static game facts and local persistence. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Include file="Static\Load.xml" />
+    <Include file="Local\Load.xml" />
+    <Include file="Client\Load.xml" />
+    <Include file="Remote\Load.xml" />
+</Ui>

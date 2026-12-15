@@ -1,0 +1,5 @@
+<!-- App/EntryPoints layer manifest. -->
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Include file="Commands\Load.xml" />
+    <Include file="Events\Load.xml" />
+</Ui>
