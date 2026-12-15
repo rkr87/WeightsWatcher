@@ -2457,3 +2457,11 @@ function GemCatalog.GetInfo(gemId)
 	if type(gemId) == "string" then gemId = tonumber(gemId) end
 	return gemQualities[gemId]
 end
+
+function GemCatalog.GetMaximumTier()
+	local maximum = 0
+	for _, gem in pairs(gemQualities) do
+		if type(gem.quality) == "number" and gem.quality > maximum then maximum = gem.quality end
+	end
+	return maximum
+end

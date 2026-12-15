@@ -56,6 +56,9 @@ function WeightsWatcher.bestGemForSocket(socketColor, weightScale, qualityLimit)
 	local sources, types = options.sources or {}, options.types or {}
 	local gemsBySource = GemCatalog.GetCatalog() or {}
 	if not qualityLimit then qualityLimit = #(gemsBySource.Normal or {}) end
+	local topTierOnly=qualityLimit==0
+	local firstTier=topTierOnly and GemCatalog.GetMaximumTier() or qualityLimit
+	local lastTier=topTierOnly and firstTier or 1
 	for source, groups in pairs(gemsBySource) do
 		if sources[source] then
 			for gemType, qualities in pairs(groups) do
@@ -63,7 +66,7 @@ function WeightsWatcher.bestGemForSocket(socketColor, weightScale, qualityLimit)
 					local professionAllowed = gemType ~= "Jewelcrafter-Only"
 						or not WeightsWatcher.HasProfession or WeightsWatcher.HasProfession("Jewelcrafting")
 					if professionAllowed then
-						for quality = qualityLimit, 1, -1 do
+						for quality = firstTier, lastTier, -1 do
 							for gemID, gemInfo in pairs(qualities[quality] or {}) do
 								local matches = WeightsWatcher.matchesSocket(gemInfo[1], socketColor)
 								if matches then

@@ -22,16 +22,8 @@ end
 function WeightsWatcher.CreateConfigurationPage(parent)
 	local page = CreateFrame("Frame", "WWConfigurationPage", parent)
 	page:SetAllPoints(parent)
-	local card = CreateFrame("Frame", nil, page)
-	card:SetPoint("TOPLEFT", page, "TOPLEFT", 18, -14)
-	card:SetPoint("TOPRIGHT", page, "TOPRIGHT", -18, -14)
-	card:SetHeight(38)
-	UI.StylePanel(card, UI.theme.bg2, UI.theme.border)
-	local title = makeLabel(card, Localise("configuration.heading"), 15, UI.theme.accent)
-	title:SetPoint("LEFT", card, "LEFT", 12, 0)
-
 	local scroll = CreateFrame("ScrollFrame", "WWConfigurationScrollFrame", page)
-	scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 14, -54)
+	scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 14, -14)
 	scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -38, 12)
 	local content = CreateFrame("Frame", nil, scroll)
 	content:SetSize(800, 1)
@@ -70,6 +62,9 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		local box = CreateFrame("Frame", nil, row)
 		box:SetSize(14, 14)
 		box:SetPoint("LEFT", row, "LEFT", 2, 0)
+		local mark = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		mark:SetPoint("CENTER", box, "CENTER", 0, 0)
+		mark:SetText("✓"); mark:SetTextColor(1, 1, 1); UI.ThemeFont(mark, 12, true)
 		local enabledFill = UI.theme.success
 		local disabledFill = { 0.34, 0.36, 0.36, 1 }
 		UI.StylePanel(box, disabledFill, UI.theme.border)
@@ -83,6 +78,7 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		local function refresh()
 			local enabled = current()
 			UI.StylePanel(box, enabled and enabledFill or disabledFill, enabled and UI.theme.accent or UI.theme.border)
+			mark:SetText(enabled and "✓" or "")
 		end
 		row:SetScript("OnClick", function()
 			if setOption then WeightsWatcher.Services.settings:SaveSetOption(setOption, not current())
@@ -177,19 +173,21 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 	uptimeInput:SetScript("OnEditFocusLost", saveUptime)
 	refreshes[#refreshes + 1] = refreshUptime
 	y = y - 52
-	local qualityNames = ww_gemQualityNames or {}
-	local qualityValues = {}
-	for index = 1, #qualityNames do qualityValues[index] = index end
-	refreshes[#refreshes + 1] = addChoice({ "gems", "qualityLimit" }, "configuration.quality", qualityValues,
-		function(value) return qualityNames[value] or tostring(value) end,
+	local maximumGemTier = GemCatalog and GemCatalog.GetMaximumTier and GemCatalog.GetMaximumTier() or 7
+	local qualityValues = { maximumGemTier, 0 }
+	refreshes[#refreshes + 1] = addChoice({ "gems", "qualityLimit" }, "configuration.gemTier", qualityValues,
+		function(value)
+			if tonumber(value) == 0 then return Localise("configuration.gemTier.topOnly") end
+			return Localise("configuration.gemTier.all")
+		end,
 		function(value) WeightsWatcher.Services.settings:SaveOption({ "gems", "qualityLimit" }, value) end)
-	addHeading("configuration.socketPreferences")
-	addToggle({ "gems", "breakSocketColors" }, "configuration.breakSockets")
-	addToggle({ "gems", "neverBreakSocketColors" }, "configuration.neverBreakSockets")
 	addHeading("configuration.gemTypes")
 	addToggle({ "gems", "types", "Normal" }, "configuration.type.normal")
 	addToggle({ "gems", "types", "Unique-Equipped" }, "configuration.type.unique")
 	addToggle({ "gems", "types", "Jewelcrafter-Only" }, "configuration.type.jewelcrafting")
+	addHeading("configuration.socketPreferences")
+	addToggle({ "gems", "breakSocketColors" }, "configuration.breakSockets")
+	addToggle({ "gems", "neverBreakSocketColors" }, "configuration.neverBreakSockets")
 	nextColumn()
 	addHeading("configuration.gemSources")
 	for _, source in ipairs({ "Vendor", "PVP-Vendor", "Crafted", "Procced", "Drop", "Quest" }) do
