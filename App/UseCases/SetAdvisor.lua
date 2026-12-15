@@ -84,7 +84,7 @@ function WeightsWatcher.FormatComparison(itemScore, comparisons, swaps)
  return result
 end
 -- Returns the requested slot deltas and cap-crossing warnings, without touching the visible tooltip.
-function WeightsWatcher.SetSwapDeltas(link,class,name,requestedSlots,includeEnchant)
+function WeightsWatcher.SetSwapDeltas(link,class,name,requestedSlots,includeEnchant,integerWarnings)
  if not WeightsWatcher.GetSetOptions().enabled then return end
  local _,_,_,_,_,_,_,_,loc=Client.GetItemInfo(link); if not equipSlots[loc] then return end
  local baseScale=weightScales()[class] and weightScales()[class][name]; if not baseScale then return end
@@ -95,7 +95,8 @@ function WeightsWatcher.SetSwapDeltas(link,class,name,requestedSlots,includeEnch
   local new=placement(old,candidate,slot,loc); local newScore,totals=score(new,caps,scale,profile.priority)
   table.insert(deltas,newScore-oldScore)
   for key,cap in pairs(caps) do if cap>0 and (oldTotals[key] or 0)>=cap and (totals[key] or 0)<cap then
-   table.insert(warnings,Localise('set.target.warning',{slot=slotName(slot),stat=key,actual=string.format('%.2f',totals[key] or 0),target=string.format('%.2f',cap)}))
+   local format=integerWarnings and '%.0f' or '%.2f'
+   table.insert(warnings,Localise('set.target.warning',{slot=slotName(slot),stat=key,actual=string.format(format,totals[key] or 0),target=string.format(format,cap)}))
   end end
  end
  return deltas,warnings
@@ -122,6 +123,32 @@ local function output(msg) WeightsWatcher.ReportSetMessage(msg) end
 local bestSetLinks = nil
 local function itemKey(link)
  return link and link:match('(item:[^|%]%s]+)')
+end
+function WeightsWatcher.GetFixedItemChoices(targetSlot)
+ targetSlot=tonumber(targetSlot)
+ if not slots[targetSlot] then return {} end
+ local choices,seen={},{}
+ local function add(link,where,bag,bagSlot)
+  if not link then return end
+  local key=itemKey(link)
+  if not key or seen[key] then return end
+  local _,_,quality,itemLevel,minLevel,itemType,subtype,_,loc=Client.GetItemInfo(link)
+  local possible=loc and equipSlots[loc]
+  local fits=false; for _,slot in ipairs(possible or {}) do if slot==targetSlot then fits=true end end
+  if not fits or not Domain.CanEquipItem(WeightsWatcher.playerClass,Client.GetCharacterLevel(),loc,subtype,minLevel) or not Client.CanUseClassRestrictedItem(link) then return end
+  seen[key]=true
+  choices[#choices+1]={link=link,name=Client.GetItemName and Client.GetItemName(link) or (Client.GetItemInfo(link)),where=where,bag=bag,bagSlot=bagSlot,quality=quality,itemLevel=itemLevel}
+ end
+ for slot=1,18 do add(Client.GetInventoryItemLink('player',slot),'equipped',nil,nil) end
+ for bag=0,4 do
+  local count=Client.GetContainerNumSlots(bag) or 0
+  for bagSlot=1,count do add(WeightsWatcher.GetStoredItemLink(bag,bagSlot),'bags',bag,bagSlot) end
+ end
+ if Client.IsBankAccessible() and WeightsWatcher.CacheBankItems then WeightsWatcher.CacheBankItems() end
+ local bankItems=Client.GetBankCache()
+ for _,item in ipairs(bankItems or {}) do add(item.link,'bank cache',item.bag,item.bagSlot) end
+ table.sort(choices,function(a,b) return (a.name or '')<(b.name or '') end)
+ return choices
 end
 function WeightsWatcher.BestSetTooltipEntries(link)
  return bestSetLinks and bestSetLinks[itemKey(link)] or {}
@@ -231,6 +258,18 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
    add(cached.link,'cached '..cached.where,nil,cached.bag,cached.bagSlot)
   end
  end
+ for fixedSlot,fixedLink in pairs(savedProfile.fixedItems or {}) do
+  fixedSlot=tonumber(fixedSlot)
+  if not slots[fixedSlot] or type(fixedLink)~='string' then error('fixed-item-not-eligible',0) end
+  local key=itemKey(fixedLink)
+  local exists=false
+  for _,candidate in ipairs(candidates[fixedSlot] or {}) do if itemKey(candidate.link)==key then exists=true; break end end
+  if not exists then add(fixedLink,'fixed item',nil,nil,nil) end
+  local locked={}
+  for _,candidate in ipairs(candidates[fixedSlot] or {}) do if itemKey(candidate.link)==key then locked[#locked+1]=candidate end end
+  if #locked==0 then error('fixed-item-not-eligible',0) end
+  candidates[fixedSlot]=locked
+ end
  local originalSet={}
  for slot,item in pairs(set) do originalSet[slot]=item end
  local original=score(set,caps,scale,profile.priority)
@@ -267,13 +306,29 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
    end
   end
  end
+ local topCandidatesBySlot={}
+ for slot,list in pairs(candidates) do
+  local byItem={}
+  for _,candidate in ipairs(list) do
+   local key=itemKey(candidate.link)
+   local old=byItem[key]
+   if not old or (candidate.score or 0)>(old.score or 0) then byItem[key]=candidate end
+  end
+  local ranked={}; for _,candidate in pairs(byItem) do ranked[#ranked+1]=candidate end
+  table.sort(ranked,function(a,b) if (a.score or 0)~=(b.score or 0) then return (a.score or 0)>(b.score or 0) end; return (a.link or '')<(b.link or '') end)
+  topCandidatesBySlot[slot]={}
+  for index=1,math.min(5,#ranked) do
+   local candidate=ranked[index]
+   topCandidatesBySlot[slot][index]={link=candidate.link,score=candidate.score or 0,quality=select(3,Client.GetItemInfo(candidate.link))}
+  end
+ end
  local rows={}
  for i=1,18 do if slots[i] then
   local item=set[i]
   local counterfactual={}; for slot,current in pairs(set) do counterfactual[slot]=current end
   counterfactual[i]=originalSet[i]
   local slotDelta=final-score(counterfactual,caps,scale,profile.priority)
-  rows[#rows+1]={slot=slotName(i),targetSlot=i,link=item and item.link,where=item and item.where,sourceSlot=item and item.sourceSlot,bag=item and item.bag,bagSlot=item and item.bagSlot,idealEnchant=item and item.idealEnchant,enchantProc=item and item.enchantProc,idealEnchantStats=item and copy(item.idealEnchantStats or {}),idealEnchantComparisons=item and copy(item.idealEnchantComparisons or {}),idealGems=item and copy(item.idealGems or {}),gemSlotCount=item and item.gemSlotCount or 0,bonusGemSlots=item and item.bonusGemSlots or 0,scoreDelta=slotDelta}
+  rows[#rows+1]={slot=slotName(i),targetSlot=i,link=item and item.link,where=item and item.where,sourceSlot=item and item.sourceSlot,bag=item and item.bag,bagSlot=item and item.bagSlot,idealEnchant=item and item.idealEnchant,enchantProc=item and item.enchantProc,idealEnchantStats=item and copy(item.idealEnchantStats or {}),idealEnchantTooltipChoices=item and copy(item.idealEnchantTooltipChoices or {}),idealEnchantAlternatives=item and copy(item.idealEnchantAlternatives or {}),idealGems=item and copy(item.idealGems or {}),gemSlotCount=item and item.gemSlotCount or 0,bonusGemSlots=item and item.bonusGemSlots or 0,score=item and item.score or 0,scoreBreakdown=item and copy(item.scoreBreakdown or {}),topCandidates=copy(topCandidatesBySlot[i] or {}),scoreDelta=slotDelta}
  end end
  return {class=class,name=name,delta=final-original,items=rows,
          bankOpen=bank and true or false,bankCached=(not bank and (function() local _,_,_,valid=Client.GetBankCache(); return valid end)()),bagCount=bagFound,bankCount=bankFound,
