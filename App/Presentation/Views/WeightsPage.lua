@@ -12,7 +12,7 @@ local targetSpecs = { {"hit","targets.hit"},{"spellhit","targets.spellhit"},{"ra
 
 local function makeLabel(parent, text, size, color)
  local font=parent:CreateFontString(nil,"OVERLAY","GameFontNormal")
- UI.ThemeFont(font,size or 13,false); font:SetTextColor(unpack(color or UI.theme.text)); font:SetJustifyH("LEFT"); font:SetText(text)
+ UI.ThemeFont(font,size or 14,true); font:SetTextColor(unpack(color or UI.theme.text)); font:SetJustifyH("LEFT"); font:SetText(text)
  return font
 end
 local function statGroups(scale)
@@ -49,26 +49,32 @@ local function showStatus(key,parameters)
 end
 local function itemTitle(link)
  if not link then return Localise("weights.fixed.none") end
- local name=WeightsWatcher.Services.client.GetItemName and WeightsWatcher.Services.client.GetItemName(link)
- if not name and WeightsWatcher.Services.client.GetItemInfo then name=WeightsWatcher.Services.client.GetItemInfo(link) end
+ local client=WeightsWatcher.Services.client
+ local name=client.GetItemName and client.GetItemName(link)
+ local quality
+ if client.GetItemInfo then local _,_,q=client.GetItemInfo(link); quality=q; if not name then name=client.GetItemInfo(link) end end
+ if name and quality and client.GetItemQualityColor then
+  local r,g,b=client.GetItemQualityColor(quality)
+  if r and g and b then return string.format("|cff%02x%02x%02x%s|r",math.floor(r*255),math.floor(g*255),math.floor(b*255),name) end
+ end
  return name or link
 end
 
 function WeightsWatcher.CreateWeightsPage(parent)
  local page=CreateFrame("Frame","WWWeightsPage",parent); page:SetAllPoints(parent)
  local top=CreateFrame("Frame",nil,page); top:SetPoint("TOPLEFT",page,"TOPLEFT",16,-10); top:SetPoint("TOPRIGHT",page,"TOPRIGHT",-16,-10); top:SetHeight(44); UI.StylePanel(top,UI.theme.bg2,UI.theme.border)
- local profileButton=UI.CreateButton(top,"WWProfileDropdownButton","",190,30,false); profileButton:SetPoint("LEFT",top,"LEFT",8,0)
- local createButton=UI.CreateButton(top,"WWCreateProfileButton",Localise("weights.new-profile"),100,29,false); createButton:SetPoint("RIGHT",top,"RIGHT",-8,0)
- local saveButton=UI.CreateButton(top,"WWSaveWeightsButton",Localise("weights.save"),100,29,true); saveButton:SetPoint("RIGHT",createButton,"LEFT",-6,0)
+ local profileButton=UI.CreateButton(top,"WWProfileDropdownButton","",150,30,false); profileButton:SetPoint("LEFT",top,"LEFT",8,0)
+ local createButton=UI.CreateButton(top,"WWCreateProfileButton",Localise("weights.new-profile"),88,29,false); createButton:SetPoint("RIGHT",top,"RIGHT",-8,0)
+ local saveButton=UI.CreateButton(top,"WWSaveWeightsButton",Localise("weights.save"),88,29,true); saveButton:SetPoint("RIGHT",createButton,"LEFT",-6,0)
  local function profileFlag(key,labelKey,width,relative,x)
   local button=CreateFrame("Button",nil,top); button:SetSize(width,25); button:SetPoint("LEFT",relative,"RIGHT",x,0)
   local box=CreateFrame("Frame",nil,button); box:SetSize(14,14); box:SetPoint("LEFT",button,"LEFT",1,0)
   local mark=box:CreateFontString(nil,"OVERLAY","GameFontNormalSmall"); mark:SetPoint("CENTER",box,"CENTER",0,0); mark:SetText("✓"); mark:SetTextColor(1,1,1); UI.ThemeFont(mark,12,true)
-  local label=makeLabel(button,Localise(labelKey),11,UI.theme.text); label:SetPoint("LEFT",box,"RIGHT",6,0); label:SetPoint("RIGHT",button,"RIGHT",-2,0)
+  local label=makeLabel(button,Localise(labelKey),11,UI.theme.text); label:SetPoint("LEFT",box,"RIGHT",4,0); label:SetPoint("RIGHT",button,"RIGHT",-2,0)
   local function refresh()
    local flags=currentClass and currentName and WeightsWatcher.Services.settings:GetProfileDisplaySettings(currentClass,currentName)
    local enabled=flags and flags[key]~=false or false
-   UI.StylePanel(box,enabled and UI.theme.success or {0.34,0.36,0.36,1},enabled and UI.theme.accent or UI.theme.border)
+   UI.StyleCheckBox(box,enabled,false)
    mark:SetText(enabled and "✓" or "")
   end
   button:SetScript("OnClick",function()
@@ -76,11 +82,16 @@ function WeightsWatcher.CreateWeightsPage(parent)
    local flags=WeightsWatcher.Services.settings:GetProfileDisplaySettings(currentClass,currentName)
    WeightsWatcher.Services.settings:SaveProfileDisplaySetting(currentClass,currentName,key,not flags[key]); refresh()
   end)
+  button:SetScript("OnEnter",function()
+   local flags=currentClass and currentName and WeightsWatcher.Services.settings:GetProfileDisplaySettings(currentClass,currentName)
+   UI.StyleCheckBox(box,flags and flags[key]~=false or false,true)
+  end)
+  button:SetScript("OnLeave",refresh)
   return refresh,button
  end
- local refreshSetFlag,setFlagButton=profileFlag("includeInSet","weights.include-in-set",164,profileButton,10)
- local refreshTooltipFlag=profileFlag("showInTooltips","weights.show-in-tooltips",154,setFlagButton,4)
- local profileMenu=CreateFrame("Frame","WWProfileDropdownMenu",page); profileMenu:SetWidth(240); profileMenu:SetFrameStrata("DIALOG"); UI.StylePanel(profileMenu,UI.theme.bg2,UI.theme.accent); profileMenu:SetPoint("TOPLEFT",profileButton,"BOTTOMLEFT",0,0); profileMenu:Hide()
+ local refreshSetFlag,setFlagButton=profileFlag("includeInSet","weights.include-in-set",130,profileButton,8)
+ local refreshTooltipFlag=profileFlag("showInTooltips","weights.show-in-tooltips",116,setFlagButton,2)
+ local profileMenu=CreateFrame("Frame","WWProfileDropdownMenu",page); profileMenu:SetWidth(200); profileMenu:SetFrameStrata("DIALOG"); if page.GetFrameLevel and profileMenu.SetFrameLevel then local level=page:GetFrameLevel(); if type(level)=="number" then profileMenu:SetFrameLevel(level+20) end end; UI.StylePanel(profileMenu,UI.theme.bg2,UI.theme.accent); profileMenu:SetPoint("TOPLEFT",profileButton,"BOTTOMLEFT",0,0); profileMenu:Hide()
  local menuRows={}
  local newProfilePanel=CreateFrame("Frame",nil,page); newProfilePanel:SetPoint("TOPLEFT",page,"TOPLEFT",16,-60); newProfilePanel:SetPoint("TOPRIGHT",page,"TOPRIGHT",-16,-60); newProfilePanel:SetHeight(40); UI.StylePanel(newProfilePanel,UI.theme.bg2,UI.theme.accent); newProfilePanel:Hide()
  local profileNameLabel=makeLabel(newProfilePanel,Localise("weights.profile-name-label"),11,UI.theme.muted); profileNameLabel:SetPoint("LEFT",newProfilePanel,"LEFT",8,0)
@@ -115,11 +126,11 @@ function WeightsWatcher.CreateWeightsPage(parent)
  local function collectAvailable(slot,anchor)
   if fixedPicker then fixedPicker:Hide() end
   local choices=WeightsWatcher.GetFixedItemChoices and WeightsWatcher.GetFixedItemChoices(slot) or {}
-  local panel=CreateFrame("Frame",nil,page); fixedPicker=panel; panel:SetFrameStrata("DIALOG"); panel:SetWidth(340); panel:SetHeight(math.min(360,math.max(92,#choices*27+58))); UI.StylePanel(panel,UI.theme.bg2,UI.theme.accent); panel:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,0)
+  local panel=CreateFrame("Frame",nil,page); fixedPicker=panel; panel:SetFrameStrata("DIALOG"); if page.GetFrameLevel and panel.SetFrameLevel then local level=page:GetFrameLevel(); if type(level)=="number" then panel:SetFrameLevel(level+20) end end; panel:SetWidth(math.min(340,math.max(240,(page:GetWidth() or 700)-36))); panel:SetHeight(math.min(360,math.max(92,#choices*27+58))); UI.StylePanel(panel,UI.theme.bg2,UI.theme.accent); panel:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,0)
   local title=makeLabel(panel,Localise("weights.fixed.choose"),12,UI.theme.accent); title:SetPoint("TOPLEFT",panel,"TOPLEFT",9,-8)
   local clear=UI.CreateButton(panel,nil,Localise("weights.fixed.clear"),90,23,false); clear:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-7,-5)
   local scroll=CreateFrame("ScrollFrame",nil,panel); scroll:SetPoint("TOPLEFT",panel,"TOPLEFT",5,-32); scroll:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-15,5)
-  local child=CreateFrame("Frame",nil,scroll); child:SetWidth(310); child:SetHeight(math.max(1,#choices*27)); scroll:SetScrollChild(child)
+  local child=CreateFrame("Frame",nil,scroll); child:SetWidth(panel:GetWidth()-24); child:SetHeight(math.max(1,#choices*27)); scroll:SetScrollChild(child)
   local _,refresh=UI.CreateVerticalScrollBar(panel,scroll,child)
   local function setLink(link)
    fixedDraft[slot]=link
@@ -129,7 +140,7 @@ function WeightsWatcher.CreateWeightsPage(parent)
   clear:SetScript("OnClick",function() setLink(nil) end)
   for index,choice in ipairs(choices) do
    local where=choice.where or ""
-   local button=UI.CreateButton(child,nil,(choice.name or itemTitle(choice.link))..(where~="" and " · "..where or ""),300,24,false)
+   local button=UI.CreateButton(child,nil,(choice.name or itemTitle(choice.link))..(where~="" and " · "..where or ""),panel:GetWidth()-34,24,false)
    button:SetPoint("TOPLEFT",child,"TOPLEFT",4,-(index-1)*27); button:SetPoint("TOPRIGHT",child,"TOPRIGHT",-4,-(index-1)*27)
    button:SetScript("OnClick",function() setLink(choice.link) end)
   end
@@ -137,8 +148,8 @@ function WeightsWatcher.CreateWeightsPage(parent)
  end
  local function addInputRow(y,labelText,value,key,isTarget,width,relative)
   local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8,y); row:SetPoint("TOPRIGHT",content,"TOPRIGHT",-8,y); row:SetHeight(30)
-  local label=makeLabel(row,labelText,12,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-76,0); label:SetJustifyH("LEFT")
-  local input=CreateFrame("EditBox",nil,row); input:SetSize(62,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(value or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0)
+  local label=makeLabel(row,labelText,12,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-45,0); label:SetJustifyH("LEFT")
+  local input=CreateFrame("EditBox",nil,row); input:SetSize(31,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(value or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0)
   if isTarget then targetFields[key]=input else fields[key]=input end
  end
  local function buildTabs(groups)
@@ -160,7 +171,7 @@ function WeightsWatcher.CreateWeightsPage(parent)
   for _,entry in ipairs(fixedSlots) do
    local slot,slotKey=entry[1],entry[2]
    local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8,y); row:SetPoint("TOPRIGHT",content,"TOPRIGHT",-8,y); row:SetHeight(34)
-   local label=makeLabel(row,Localise(slotKey),12,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",5,0)
+   local label=makeLabel(row,Localise(slotKey),14,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",5,0)
    local button=UI.CreateButton(row,nil,itemTitle(fixedDraft[slot]),330,27,false); button:SetPoint("RIGHT",row,"RIGHT",-3,0); button:SetScript("OnClick",function() collectDraft(); collectAvailable(slot,button) end)
    y=y-36
   end
@@ -169,8 +180,8 @@ function WeightsWatcher.CreateWeightsPage(parent)
  local function renderTargetSection()
   local width=math.max(300,content:GetWidth() or 700); local columns=width>=700 and 2 or 1; local colWidth=(width-24)/columns; local rows=math.ceil(#targetSpecs/columns)
   for index,spec in ipairs(targetSpecs) do local col=(index-1)%columns; local line=math.floor((index-1)/columns); local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8+col*colWidth,-8-line*34); row:SetWidth(colWidth-8); row:SetHeight(30)
-   local label=makeLabel(row,Localise(spec[2]),12,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-76,0)
-   local input=CreateFrame("EditBox",nil,row); input:SetSize(62,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(targetDraft[spec[1]] or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0); targetFields[spec[1]]=input
+   local label=makeLabel(row,Localise(spec[2]),14,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-45,0)
+   local input=CreateFrame("EditBox",nil,row); input:SetSize(31,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(targetDraft[spec[1]] or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0); targetFields[spec[1]]=input
   end
   content:SetHeight(math.max(1,rows*34+12))
  end
@@ -192,8 +203,8 @@ function WeightsWatcher.CreateWeightsPage(parent)
    for index,stat in ipairs(stats) do
     local column=(index-1)%columns; local line=math.floor((index-1)/columns); local y=-8-line*33
     local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8+column*columnWidth,y); row:SetWidth(columnWidth-8); row:SetHeight(30)
-    local label=makeLabel(row,Localise(stat),12,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-74,0); label:SetJustifyH("LEFT")
-    local input=CreateFrame("EditBox",nil,row); input:SetSize(62,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(weightDraft[stat] or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0); fields[stat]=input
+    local label=makeLabel(row,Localise(stat),14,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-45,0); label:SetJustifyH("LEFT")
+    local input=CreateFrame("EditBox",nil,row); input:SetSize(31,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(weightDraft[stat] or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0); fields[stat]=input
    end
    content:SetHeight(math.max(1,math.ceil(#stats/columns)*33+12))
   end

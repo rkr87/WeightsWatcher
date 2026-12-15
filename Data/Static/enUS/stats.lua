@@ -191,7 +191,7 @@ ww_statCategories = {
 	["General"] = "General",
 	["DPS"] = "DPS",
 	["Tanking"] = "Tanking",
-	["Physical DPS"] = "Physical DPS",
+	["Physical DPS"] = "Physical",
 	["Melee DPS"] = "Melee DPS",
 	["Ranged DPS"] = "Ranged DPS",
 	["Caster"] = "Caster",
@@ -201,6 +201,6 @@ ww_statCategories = {
 	["CC Resists/Reductions"] = "CC Resists/Reductions",
 	["Resistances"] = "Resistances",
 	["Professions"] = "Professions",
-	["Miscellaneous"] = "Miscellaneous",
+	["Miscellaneous"] = "Misc",
 	["Enchant/Meta Gem Effects"] = "Enchant/Meta Gem Effects",
 }
