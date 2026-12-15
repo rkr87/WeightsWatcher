@@ -55,6 +55,7 @@ function SettingsRepository.GetOrCreateProfile(class, name)
 	if type(profile) ~= "table" then profile = {}; classProfiles[name] = profile end
 	if type(profile.caps) ~= "table" then profile.caps = {} end
 	if not nonNegativeFinite(profile.priority) then profile.priority = root.priority end
+	if type(profile.fixedItems) ~= "table" then profile.fixedItems = {} end
 	if type(profile.includeInSet) ~= "boolean" then profile.includeInSet = true end
 	if type(profile.showInTooltips) ~= "boolean" then profile.showInTooltips = true end
 	for key, fallback in pairs(defaultCaps) do
@@ -99,6 +100,45 @@ function SettingsRepository.SaveWindowSize(width, height)
 	if width < MAIN_WINDOW_MIN_WIDTH or width > MAIN_WINDOW_MAX_WIDTH or height < MAIN_WINDOW_MIN_HEIGHT or height > MAIN_WINDOW_MAX_HEIGHT then return false end
 	ww_vars.windowSize = { width = width, height = height }
 	return true
+end
+
+function SettingsRepository.GetWindowGeometry()
+	return ww_vars and ww_vars.windowGeometry or nil
+end
+
+function SettingsRepository.SaveWindowGeometry(width, height, left, bottom)
+	if not SettingsRepository.SaveWindowSize(width, height) then return false end
+	if type(left) ~= "number" or type(bottom) ~= "number" or left ~= left or bottom ~= bottom or left == math.huge or bottom == math.huge then return false end
+	ww_vars.windowGeometry = { width = width, height = height, left = left, bottom = bottom }
+	return true
+end
+
+function SettingsRepository.GetBankCache()
+	local saved = ww_charVars and ww_charVars.bankCache
+	if type(saved) ~= "table" or saved.version ~= 1 or type(saved.items) ~= "table" then return nil end
+	local cache = { version = 1, valid = saved.valid == true, slots = tonumber(saved.slots) or 0, bags = tonumber(saved.bags) or 0, items = {} }
+	for _, item in ipairs(saved.items) do
+		if type(item) == "table" and type(item.link) == "string" and item.link:match("item:%d+") then
+			cache.items[#cache.items + 1] = { link = item.link, where = item.where, bag = item.bag, bagSlot = item.bagSlot }
+		end
+	end
+	return cache
+end
+
+function SettingsRepository.SaveBankCache(cache)
+	if type(ww_charVars) ~= "table" or type(cache) ~= "table" or type(cache.items) ~= "table" then return false end
+	local saved = { version = 1, valid = cache.valid == true, slots = tonumber(cache.slots) or 0, bags = tonumber(cache.bags) or 0, items = {} }
+	for _, item in ipairs(cache.items) do
+		if type(item) ~= "table" or type(item.link) ~= "string" or not item.link:match("item:%d+") then return false end
+		saved.items[#saved.items + 1] = { link = item.link, where = item.where, bag = item.bag, bagSlot = item.bagSlot }
+	end
+	ww_charVars.bankCache = saved
+	return true
+end
+
+function SettingsRepository.ClearBankCache()
+	if type(ww_charVars) == "table" then ww_charVars.bankCache = nil; return true end
+	return false
 end
 
 function SettingsRepository.GetMinimapAngle()
@@ -176,6 +216,26 @@ function SettingsRepository.SaveTargets(class, name, values)
 	for key, value in pairs(values) do
 		if key == "priority" then profile.priority = value else profile.caps[key] = value end
 	end
+	return true
+end
+
+function SettingsRepository.GetFixedItems(class, name)
+	local profile = SettingsRepository.GetOrCreateProfile(class, name)
+	return profile and profile.fixedItems or {}
+end
+
+function SettingsRepository.SaveFixedItems(class, name, values)
+	local validSlots = { [1]=true,[2]=true,[3]=true,[5]=true,[6]=true,[7]=true,[8]=true,[9]=true,[10]=true,[11]=true,[12]=true,[13]=true,[14]=true,[15]=true,[16]=true,[17]=true,[18]=true }
+	if type(values) ~= "table" then return false end
+	local saved = {}
+	for slot, link in pairs(values) do
+		local numericSlot = tonumber(slot)
+		if not numericSlot or not validSlots[numericSlot] or type(link) ~= "string" or not link:match("item:%d+") then return false end
+		saved[numericSlot] = link
+	end
+	local profile = SettingsRepository.GetOrCreateProfile(class, name)
+	if not profile then return false end
+	profile.fixedItems = saved
 	return true
 end
 

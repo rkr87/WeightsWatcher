@@ -52,6 +52,8 @@ function SettingsService.New(repository, bus, itemReadModel, selectedScaleProvid
 		GetWeightScale = function(_, class, name) return repository.GetWeightScale(class, name) end,
 		GetWindowSize = function() return repository.GetWindowSize() end,
 		SaveWindowSize = function(_, width, height) return repository.SaveWindowSize(width, height) end,
+		GetWindowGeometry = function() return repository.GetWindowGeometry() end,
+		SaveWindowGeometry = function(_, width, height, left, bottom) return repository.SaveWindowGeometry(width, height, left, bottom) end,
 		GetMinimapAngle = function() return repository.GetMinimapAngle() end,
 		SaveMinimapAngle = function(_, angle) return repository.SaveMinimapAngle(angle) end,
 		CreateProfile = function(_, class, name, sourceName)
@@ -69,6 +71,12 @@ function SettingsService.New(repository, bus, itemReadModel, selectedScaleProvid
 			return saved
 		end,
 		GetTargets = function(_, class, name) return repository.GetTargets(class, name) end,
+		GetFixedItems = function(_, class, name) return repository.GetFixedItems(class, name) end,
+		SaveFixedItems = function(_, class, name, values)
+			if not repository.SaveFixedItems(class, name, values) then return nil, { localisationKey = "weights.fixed-items-invalid" } end
+			bus:Publish("weights/fixed-items-saved", { profile = name })
+			return true
+		end,
 		SaveProfileInputs = function(_, class, name, rawWeights, rawTargets)
 			if type(rawWeights) ~= "table" or type(rawTargets) ~= "table" then
 				return nil, { localisationKey = "weights.invalid", code = "profile-inputs-missing" }

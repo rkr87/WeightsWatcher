@@ -4,16 +4,44 @@ setfenv(1, ns)
 
 ClientState = ClientState or {}
 local Client = ClientState
-local bankOpen, watcher, bankCache = false, nil, { items = {}, slots = 0, bags = 0, valid = false }
+local bankOpen, watcher = false, nil
+local bankPersistence
+local function savedBankCache()
+	local saved = bankPersistence and bankPersistence.GetBankCache and bankPersistence.GetBankCache() or nil
+	if type(saved) ~= "table" or saved.version ~= 1 or type(saved.items) ~= "table" then
+		return { items = {}, slots = 0, bags = 0, valid = false }
+	end
+	local items = {}
+	for _, item in ipairs(saved.items) do
+		if type(item) == "table" and type(item.link) == "string" and item.link:find("item:", 1, true) then
+			items[#items + 1] = { link = item.link, where = item.where, bag = item.bag, bagSlot = item.bagSlot }
+		end
+	end
+	return { items = items, slots = tonumber(saved.slots) or 0, bags = tonumber(saved.bags) or 0, valid = saved.valid == true }
+end
+local bankCache = savedBankCache()
 local requestedItemNameIDs = {}
+local reputationCache, reputationCacheValid = {}, false
 
-function Client.Initialize(bus)
+function Client.InvalidateReputationCache()
+	reputationCache, reputationCacheValid = {}, false
+end
+
+function Client.Initialize(bus, persistence)
+	bankPersistence = persistence or bankPersistence
+	bankCache = savedBankCache()
 	if watcher or not CreateFrame then return watcher ~= nil end
 	watcher = CreateFrame("Frame")
 	watcher:RegisterEvent("BANKFRAME_OPENED")
 	watcher:RegisterEvent("BANKFRAME_CLOSED")
 	watcher:RegisterEvent("BAG_UPDATE")
+	watcher:RegisterEvent("UPDATE_FACTION")
 	watcher:SetScript("OnEvent", function(_, event)
+		if event == "UPDATE_FACTION" then
+			Client.InvalidateReputationCache()
+			if bus then bus:Publish("client/reputation-changed", {}) end
+			return
+		end
 		if event == "BANKFRAME_OPENED" then bankOpen = true end
 		if event == "BANKFRAME_CLOSED" then bankOpen = false end
 		if bankOpen and (event == "BANKFRAME_OPENED" or event == "BAG_UPDATE") then Client.CacheBankItems() end
@@ -60,6 +88,7 @@ function Client.CacheBankItems()
 	readBag(BANK_CONTAINER or -1)
 	for bag = 5, 11 do readBag(bag) end
 	bankCache = { items = items, slots = slotCount, bags = bagCount, valid = true }
+	if bankPersistence and bankPersistence.SaveBankCache then bankPersistence.SaveBankCache(bankCache) end
 	return true
 end
 
@@ -69,6 +98,7 @@ end
 
 function Client.ResetBankCache()
 	bankCache = { items = {}, slots = 0, bags = 0, valid = false }
+	if bankPersistence and bankPersistence.ClearBankCache then bankPersistence.ClearBankCache() end
 end
 
 function Client.GetItemInfo(link)
@@ -233,12 +263,45 @@ function Client.GetCharacterLevel()
 end
 
 function Client.GetReputationStanding(factionName)
+	if type(factionName) ~= "string" then return nil end
+	if reputationCacheValid then
+		local cached = reputationCache[factionName]
+		return cached ~= false and cached or nil
+	end
 	if type(GetNumFactions) ~= "function" or type(GetFactionInfo) ~= "function" then return nil end
+	local expandedHeaders = {}
+	if type(ExpandFactionHeader) == "function" and type(CollapseFactionHeader) == "function" then
+		-- Factions under collapsed reputation headers are absent from GetFactionInfo.
+		-- Temporarily expand headers, then restore the user's original display state.
+		local index, guard = 1, 0
+		while index <= GetNumFactions() and guard < 1000 do
+			guard = guard + 1
+			local name, _, _, _, _, _, _, _, isHeader, isCollapsed = GetFactionInfo(index)
+			if isHeader and isCollapsed then
+				expandedHeaders[#expandedHeaders + 1] = name
+				ExpandFactionHeader(index)
+			else
+				index = index + 1
+			end
+		end
+	end
 	for index = 1, GetNumFactions() do
 		local name, _, standingID = GetFactionInfo(index)
-		if name == factionName then return standingID end
+		if name then reputationCache[name] = standingID or false end
 	end
-	return nil
+	for headerIndex = #expandedHeaders, 1, -1 do
+		local headerName = expandedHeaders[headerIndex]
+		for index = 1, GetNumFactions() do
+			local name, _, _, _, _, _, _, _, isHeader, isCollapsed = GetFactionInfo(index)
+			if name == headerName and isHeader and not isCollapsed then
+				CollapseFactionHeader(index)
+				break
+			end
+		end
+	end
+	reputationCacheValid = true
+	local cached = reputationCache[factionName]
+	return cached ~= false and cached or nil
 end
 
 function Client.GetLocalizedClassName()

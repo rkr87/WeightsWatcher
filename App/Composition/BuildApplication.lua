@@ -26,7 +26,7 @@ function BuildApplication()
 		GetKeyDetectors = function() return ww_keyDetectors or {} end,
 		GetGemInfo = function(id) return GemCatalog and GemCatalog.GetInfo(id) end,
 	}
-	if ClientState then ClientState.Initialize(bus) end
+	if ClientState then ClientState.Initialize(bus, SettingsRepository) end
 	WeightsWatcher.Events = bus
 	WeightsWatcher.Localise = Localise
 	if WeightsWatcher.CreateRecommendedSetPage then WeightsWatcher.CreateRecommendedSetPage() end
