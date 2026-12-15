@@ -116,10 +116,6 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 				numUnweightedEffects = numUnweightedEffects + 1
 			end
 		end
-		if numUnweightedEffects > 0 then
-			tooltip:AddLine(string.format(L["UNWEIGHTED_HINT"], numUnweightedEffects))
-		end
-
 		if showDebugInfo then
 			for name, value in pairs(bareItemInfo.nonStats) do
 				if value == true then
@@ -186,6 +182,20 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 			end
 		end
 
+		if WeightsWatcher.BestSetTooltipEntries then
+			local setNames, seen = {}, {}
+			for _, result in ipairs(WeightsWatcher.BestSetTooltipEntries(link)) do
+				local name = WeightsWatcher.FormatProfileName(result.class, result.name)
+				if name and name ~= "" and not seen[name] then
+					seen[name] = true
+					setNames[#setNames + 1] = name
+				end
+			end
+			if #setNames > 0 then
+				tooltip:AddLine(Localise("results.tooltip.recommended-set", { sets = table.concat(setNames, ", ") }), 0.3, 1, 0.3)
+			end
+		end
+
 		if showWeights then
 			for _, class in ipairs(activeWeights) do
 				if weightScales[class] then
@@ -194,7 +204,7 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 						if weightScales[class][weight] and (not profileSettings or profileSettings.showInTooltips) then
 							local currentScore = itemReadModel.GetWeightScore(class, weight, link)
 							local compareScore, compareScore2, compareBareScore, compareBareScore2
-							str = weight
+							str = "  " .. weight
 							if options.showClassNames == "Always" or ((options.showClassNames == "Others" or options.showClassNames == "Other Classes") and class ~= WeightsWatcher.playerClass) then
 								str = string.format(L["WEIGHT_CLASS_FORMAT"], str, ww_classDisplayNames[class])
 							end
@@ -250,10 +260,10 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 										local slotMap = {INVTYPE_HEAD=1,INVTYPE_NECK=2,INVTYPE_SHOULDER=3,INVTYPE_CHEST=5,INVTYPE_ROBE=5,INVTYPE_WAIST=6,INVTYPE_LEGS=7,INVTYPE_FEET=8,INVTYPE_WRIST=9,INVTYPE_HAND=10,INVTYPE_CLOAK=15,INVTYPE_WEAPONMAINHAND=16,INVTYPE_2HWEAPON=16,INVTYPE_RANGED=18,INVTYPE_RANGEDRIGHT=18,INVTYPE_THROWN=18,INVTYPE_RELIC=18}
 										if slotMap[equipLoc] then requested = {slotMap[equipLoc]} end
 									end
-									if requested then swaps, warnings = WeightsWatcher.SetSwapDeltas(link, class, weight, requested, includeEnchant) end
+									if requested then swaps, warnings = WeightsWatcher.SetSwapDeltas(link, class, weight, requested, includeEnchant, true) end
 								end
 								tooltip:AddDoubleLine(label, WeightsWatcher.FormatComparison(actual, comparisons, swaps))
-								if warnings then for _, warning in ipairs(warnings) do tooltip:AddLine(Localise(includeEnchant and "tooltip.comparison.with-enchants" or "tooltip.comparison.without-enchants", { warning = warning }), 1, 0.35, 0.2) end end
+								if includeEnchant and warnings then for _, warning in ipairs(warnings) do tooltip:AddLine("  "..warning, 1, 0.35, 0.2) end end
 							end
 							displayComparison(str, false)
 							local firstRelevant = isPair or compareMethod == "1" or compareMethod == "both" or compareMethod == "worst"
@@ -300,6 +310,10 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 			end
 		end
 
+		if numUnweightedEffects > 0 then
+			tooltip:AddLine(string.format(L["UNWEIGHTED_HINT"], numUnweightedEffects))
+		end
+
 		if not options.hideHints then
 			if showWeights then
 				if not options.hideHints and #(bareItemInfo.sockets) > 0 then
@@ -334,11 +348,6 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 			end
 		end
 
-		if WeightsWatcher.BestSetTooltipEntries then
-			for _, result in ipairs(WeightsWatcher.BestSetTooltipEntries(link)) do
-				tooltip:AddLine(Localise("results.tooltip.recommended-set", { profile = WeightsWatcher.FormatProfileName(result.class, result.name), slots = table.concat(result.slots, ", ") }), 0.3, 1, 0.3)
-			end
-		end
 		tooltip:Show()
 	end
 end
