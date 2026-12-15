@@ -6,7 +6,7 @@ local UI = WeightsWatcher.UITheme
 
 local function makeLabel(parent, text, size, color)
 	local font = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	UI.ThemeFont(font, size or 13, false)
+	UI.ThemeFont(font, size or 14, true)
 	font:SetTextColor(unpack(color or UI.theme.text))
 	font:SetJustifyH("LEFT")
 	font:SetText(text)
@@ -54,9 +54,9 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		label:SetPoint("LEFT", row, "LEFT", 9, 0)
 		y = y - 31
 	end
-	local function addToggle(path, labelKey, setOption)
+	local function addToggle(path, labelKey, setOption, indent)
 		local row = CreateFrame("Button", nil, activeColumn)
-		row:SetPoint("TOPLEFT", activeColumn, "TOPLEFT", 20, y)
+		row:SetPoint("TOPLEFT", activeColumn, "TOPLEFT", 20 + (indent or 0), y)
 		row:SetPoint("TOPRIGHT", activeColumn, "TOPRIGHT", -12, y)
 		row:SetHeight(30)
 		local box = CreateFrame("Frame", nil, row)
@@ -65,9 +65,7 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		local mark = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		mark:SetPoint("CENTER", box, "CENTER", 0, 0)
 		mark:SetText("✓"); mark:SetTextColor(1, 1, 1); UI.ThemeFont(mark, 12, true)
-		local enabledFill = UI.theme.success
-		local disabledFill = { 0.34, 0.36, 0.36, 1 }
-		UI.StylePanel(box, disabledFill, UI.theme.border)
+		UI.StyleCheckBox(box, false, false)
 		local label = makeLabel(row, Localise(labelKey), 13, UI.theme.text)
 		label:SetPoint("LEFT", box, "RIGHT", 10, 0)
 		label:SetPoint("RIGHT", row, "RIGHT", -8, 0)
@@ -77,7 +75,7 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		end
 		local function refresh()
 			local enabled = current()
-			UI.StylePanel(box, enabled and enabledFill or disabledFill, enabled and UI.theme.accent or UI.theme.border)
+			UI.StyleCheckBox(box, enabled, false)
 			mark:SetText(enabled and "✓" or "")
 		end
 		row:SetScript("OnClick", function()
@@ -85,7 +83,7 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 			else WeightsWatcher.Services.settings:SaveOption(path, not current()) end
 			for _, update in ipairs(refreshes) do update() end
 		end)
-		row:SetScript("OnEnter", function() UI.StylePanel(box, UI.theme.bg2, UI.theme.accentHover) end)
+		row:SetScript("OnEnter", function() UI.StyleCheckBox(box, current(), true) end)
 		row:SetScript("OnLeave", refresh)
 		refreshes[#refreshes + 1] = refresh
 		y = y - 31
@@ -97,10 +95,12 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		row:SetHeight(34)
 		local label = makeLabel(row, Localise(labelKey), 13, UI.theme.text)
 		label:SetPoint("LEFT", row, "LEFT", 2, 0)
-		local button = UI.CreateButton(row, nil, "", 220, 27, false)
+		local choiceWidth = math.min(180, math.max(100, (row:GetWidth() or 320) * 0.48))
+		local button = UI.CreateButton(row, nil, "", choiceWidth, 27, false)
 		button:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+		label:SetPoint("RIGHT", button, "LEFT", -6, 0)
 		local menu = CreateFrame("Frame", nil, page)
-		menu:SetWidth(220)
+		menu:SetWidth(choiceWidth)
 		menu:SetHeight(#values * 25 + 8)
 		menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, 0)
 		menu:SetFrameStrata("DIALOG")
@@ -112,7 +112,7 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		menu:Hide()
 		local optionButtons = {}
 		for index, option in ipairs(values) do
-			local entry = UI.CreateButton(menu, nil, displayValue and displayValue(option) or (ww_dropdownOptions and ww_dropdownOptions[option]) or tostring(option), 210, 23, false)
+			local entry = UI.CreateButton(menu, nil, displayValue and displayValue(option) or (ww_dropdownOptions and ww_dropdownOptions[option]) or tostring(option), choiceWidth - 10, 23, false)
 			entry:SetPoint("TOPLEFT", menu, "TOPLEFT", 5, -4 - (index - 1) * 25)
 			entry:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -5, -4 - (index - 1) * 25)
 			entry:SetScript("OnClick", function()
@@ -146,6 +146,9 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 	local uptimeLabel = makeLabel(uptimeRow, Localise("configuration.uptime"), 13, UI.theme.text)
 	uptimeLabel:SetPoint("LEFT", uptimeRow, "LEFT", 2, 0)
 	local uptimeInput = CreateFrame("EditBox", nil, uptimeRow)
+	uptimeInput:EnableMouse(true)
+	uptimeInput:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("This remains active: proc and use-effect stat values are weighted by this assumed uptime.", 1, 1, 1, true); GameTooltip:Show() end)
+	uptimeInput:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	uptimeInput:SetSize(96, 26)
 	uptimeInput:SetPoint("RIGHT", uptimeRow, "RIGHT", -124, 0)
 	uptimeInput:SetAutoFocus(false)
@@ -184,15 +187,14 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 	addHeading("configuration.gemTypes")
 	addToggle({ "gems", "types", "Normal" }, "configuration.type.normal")
 	addToggle({ "gems", "types", "Unique-Equipped" }, "configuration.type.unique")
-	addToggle({ "gems", "types", "Jewelcrafter-Only" }, "configuration.type.jewelcrafting")
-	addHeading("configuration.socketPreferences")
-	addToggle({ "gems", "breakSocketColors" }, "configuration.breakSockets")
-	addToggle({ "gems", "neverBreakSocketColors" }, "configuration.neverBreakSockets")
-	nextColumn()
 	addHeading("configuration.gemSources")
 	for _, source in ipairs({ "Vendor", "PVP-Vendor", "Crafted", "Procced", "Drop", "Quest" }) do
 		addToggle({ "gems", "sources", source }, "configuration.source." .. source)
 	end
+	nextColumn()
+	addHeading("configuration.socketPreferences")
+	addToggle({ "gems", "breakSocketColors" }, "configuration.breakSockets")
+	addToggle({ "gems", "neverBreakSocketColors" }, "configuration.neverBreakSockets")
 	addHeading("configuration.tooltipDisplay")
 	local keyValues = {}
 	for index, value in ipairs(WeightsWatcher.Services.presentationData.GetKeyDetectors()) do keyValues[index] = value end
@@ -204,15 +206,14 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		{ "showIdealGems", "configuration.showIdealGems" },
 		{ "showAlternateGems", "configuration.showAlternateGems" },
 		{ "showIdealGemStats", "configuration.showIdealGemStats" },
-		{ "showDebugInfo", "configuration.showDebugInfo" },
 	}) do
 		refreshes[#refreshes + 1] = addChoice({ "tooltip", row[1] }, row[2], keyValues)
 	end
 	refreshes[#refreshes + 1] = addChoice({ "tooltip", "showClassNames" }, "configuration.showClassNames", classValues)
 	addToggle({ "tooltip", "hideHints" }, "configuration.hints")
+	refreshes[#refreshes + 1] = addChoice({ "tooltip", "showDebugInfo" }, "configuration.showDebugInfo", keyValues)
 	addToggle({ "tooltip", "showDifferences" }, "configuration.differences")
-	addHeading("configuration.setAware")
-	addToggle(nil, "configuration.setCompare", "enabled")
+	addToggle(nil, "configuration.setCompare", "enabled", 18)
 
 	columnHeights[columnIndex] = -y
 	content:SetHeight(math.max(1, math.max(columnHeights[1], columnHeights[2]) + 20))
