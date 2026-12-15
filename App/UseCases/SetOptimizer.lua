@@ -81,17 +81,43 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
   return a.score-b.score>loss+0.0000001
  end
  if not dpInputMode then
- for _,slot in ipairs(order) do
-  if single[slot] or slot==11 or slot==12 or slot==13 or slot==14 then
-   local list=candidates[slot]; local kept={}; local needed=single[slot] and 1 or 2
-   for i,b in ipairs(list) do
-    local count=0
-    for j=1,i-1 do if dominates(list[j],b) then count=count+1; if count>=needed then break end end end
-    if count>=needed then removed=removed+1 else kept[#kept+1]=b end
-   end
-   candidates[slot]=kept
+  local function itemID(item) return tonumber((item.link or ''):match('item:(%d+)')) end
+  local function pairCompatible(a,b)
+   if not b then return true end
+   if a.id==b.id then return false end
+   if a.unique and b.unique and itemID(a)==itemID(b) then return false end
+   return true
   end
- end
+  local pairedSlot={[11]=12,[12]=11,[13]=14,[14]=13}
+  for _,slot in ipairs(order) do
+   if single[slot] or pairedSlot[slot] then
+    local list=candidates[slot]; local kept={}
+    for i,b in ipairs(list) do
+     local soloDominated=false
+     for j=1,i-1 do if dominates(list[j],b) then soloDominated=true; break end end
+     local safelyDominated=soloDominated
+     if safelyDominated and pairedSlot[slot] then
+      -- A pair-slot candidate is replaceable only if a dominating alternative
+      -- remains compatible with every partner it could legally occupy with.
+      -- Multiple variants of one physical item are not separate dominators.
+      for _,partner in ipairs(candidates[pairedSlot[slot]] or {}) do
+       if pairCompatible(b,partner) then
+        local compatibleReplacement=false
+        for j=1,i-1 do
+         local alternative=list[j]
+         if pairCompatible(alternative,partner) and dominates(alternative,b) then
+          compatibleReplacement=true; break
+         end
+        end
+        if not compatibleReplacement then safelyDominated=false; break end
+       end
+      end
+     end
+     if safelyDominated then removed=removed+1 else kept[#kept+1]=b end
+    end
+    candidates[slot]=kept
+   end
+  end
  end
  for key,cap in pairs(caps) do if cap>0 then
   local safe=true; local weight=math.max(0,scale[statNames[key]] or 0)
