@@ -747,7 +747,6 @@ ww_defaultVars = {
 			hideHints = false,
 			normalizeWeights = true,
 			showAlternateGems = "Alt",
-			showClassNames = "Other Classes",
 			showDebugInfo = "Never",
 			showDifferences = true,
 			showIdealGems = "Control",

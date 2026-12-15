@@ -110,12 +110,12 @@ local function addResizeHandle(name,direction,width,height,points)
  resizeHandles[#resizeHandles+1]=handle
  return handle
 end
-addResizeHandle('WWMainWindowResizeN','N',nil,7,{{'TOPLEFT',main,'TOPLEFT',8,-34},{'TOPRIGHT',main,'TOPRIGHT',-8,-34}})
+addResizeHandle('WWMainWindowResizeN','N',nil,12,{{'TOPLEFT',main,'TOPLEFT',16,0},{'TOPRIGHT',main,'TOPRIGHT',-150,0}})
 addResizeHandle('WWMainWindowResizeS','S',nil,7,{{'BOTTOMLEFT',main,'BOTTOMLEFT',8,2},{'BOTTOMRIGHT',main,'BOTTOMRIGHT',-8,2}})
 addResizeHandle('WWMainWindowResizeE','E',7,nil,{{'TOPRIGHT',main,'TOPRIGHT',-2,-42},{'BOTTOMRIGHT',main,'BOTTOMRIGHT',-2,8}})
 addResizeHandle('WWMainWindowResizeW','W',7,nil,{{'TOPLEFT',main,'TOPLEFT',2,-42},{'BOTTOMLEFT',main,'BOTTOMLEFT',2,8}})
-addResizeHandle('WWMainWindowResizeNE','NE',14,14,{{'TOPRIGHT',main,'TOPRIGHT',-2,-34}})
-addResizeHandle('WWMainWindowResizeNW','NW',14,14,{{'TOPLEFT',main,'TOPLEFT',2,-34}})
+addResizeHandle('WWMainWindowResizeNE','NE',14,14,{{'TOPRIGHT',main,'TOPRIGHT',-2,0}})
+addResizeHandle('WWMainWindowResizeNW','NW',14,14,{{'TOPLEFT',main,'TOPLEFT',2,0}})
 addResizeHandle('WWMainWindowResizeSE','SE',14,14,{{'BOTTOMRIGHT',main,'BOTTOMRIGHT',-2,2}})
 addResizeHandle('WWMainWindowResizeSW','SW',14,14,{{'BOTTOMLEFT',main,'BOTTOMLEFT',2,2}})
 main:SetScript('OnMouseUp',function() main:StopMovingOrSizing() end)

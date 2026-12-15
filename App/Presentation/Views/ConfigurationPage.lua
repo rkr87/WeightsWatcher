@@ -62,10 +62,6 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		local box = CreateFrame("Frame", nil, row)
 		box:SetSize(14, 14)
 		box:SetPoint("LEFT", row, "LEFT", 2, 0)
-		local mark = box:CreateTexture(nil, "OVERLAY")
-		mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-		mark:SetPoint("CENTER", box, "CENTER", 0, 0)
-		mark:SetSize(14, 14)
 		UI.StyleCheckBox(box, false, false)
 		local label = makeLabel(row, Localise(labelKey), 13, UI.theme.text)
 		label:SetPoint("LEFT", box, "RIGHT", 10, 0)
@@ -77,7 +73,6 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 		local function refresh()
 			local enabled = current()
 			UI.StyleCheckBox(box, enabled, false)
-			if enabled then mark:Show() else mark:Hide() end
 		end
 		row:SetScript("OnClick", function()
 			if setOption then WeightsWatcher.Services.settings:SaveSetOption(setOption, not current())
@@ -200,8 +195,6 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 	addHeading("configuration.tooltipDisplay")
 	local keyValues = {}
 	for index, value in ipairs(WeightsWatcher.Services.presentationData.GetKeyDetectors()) do keyValues[index] = value end
-	local classValues = {}
-	for index, value in ipairs(ww_classNameOptions or {}) do classValues[index] = value end
 	for _, row in ipairs({
 		{ "showWeights", "configuration.showWeights" },
 		{ "showIdealWeights", "configuration.showIdealWeights" },
@@ -211,7 +204,6 @@ function WeightsWatcher.CreateConfigurationPage(parent)
 	}) do
 		refreshes[#refreshes + 1] = addChoice({ "tooltip", row[1] }, row[2], keyValues)
 	end
-	refreshes[#refreshes + 1] = addChoice({ "tooltip", "showClassNames" }, "configuration.showClassNames", classValues)
 	addToggle({ "tooltip", "hideHints" }, "configuration.hints")
 	refreshes[#refreshes + 1] = addChoice({ "tooltip", "showDebugInfo" }, "configuration.showDebugInfo", keyValues)
 	addToggle({ "tooltip", "showDifferences" }, "configuration.differences")

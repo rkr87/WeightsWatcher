@@ -63,19 +63,18 @@ end
 function WeightsWatcher.CreateWeightsPage(parent)
  local page=CreateFrame("Frame","WWWeightsPage",parent); page:SetAllPoints(parent)
  local top=CreateFrame("Frame",nil,page); top:SetPoint("TOPLEFT",page,"TOPLEFT",16,-10); top:SetPoint("TOPRIGHT",page,"TOPRIGHT",-16,-10); top:SetHeight(44); UI.StylePanel(top,UI.theme.bg2,UI.theme.border)
- local profileButton=UI.CreateButton(top,"WWProfileDropdownButton","",132,30,false); profileButton:SetPoint("LEFT",top,"LEFT",8,0)
+ local profileButton=UI.CreateButton(top,"WWProfileDropdownButton","",118,30,false); profileButton:SetPoint("LEFT",top,"LEFT",8,0)
  local createButton=UI.CreateButton(top,"WWCreateProfileButton",Localise("weights.new-profile"),84,29,false); createButton:SetPoint("RIGHT",top,"RIGHT",-8,0)
- local saveButton=UI.CreateButton(top,"WWSaveWeightsButton",Localise("weights.save"),82,29,true); saveButton:SetPoint("RIGHT",createButton,"LEFT",-6,0)
+ local duplicateButton=UI.CreateButton(top,"WWDuplicateProfileButton",Localise("weights.duplicate-profile"),72,29,false); duplicateButton:SetPoint("RIGHT",createButton,"LEFT",-6,0)
+ local saveButton=UI.CreateButton(top,"WWSaveWeightsButton",Localise("weights.save"),76,29,true); saveButton:SetPoint("RIGHT",duplicateButton,"LEFT",-6,0)
  local function profileFlag(key,labelKey,width,relative,x)
   local button=CreateFrame("Button",nil,top); button:SetSize(width,25); button:SetPoint("LEFT",relative,"RIGHT",x,0)
   local box=CreateFrame("Frame",nil,button); box:SetSize(14,14); box:SetPoint("LEFT",button,"LEFT",1,0)
-  local mark=box:CreateTexture(nil,"OVERLAY"); mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check"); mark:SetPoint("CENTER",box,"CENTER",0,0); mark:SetSize(14,14)
   local label=makeLabel(button,Localise(labelKey),11,UI.theme.text); label:SetPoint("LEFT",box,"RIGHT",4,0); label:SetPoint("RIGHT",button,"RIGHT",-2,0)
   local function refresh()
    local flags=currentClass and currentName and WeightsWatcher.Services.settings:GetProfileDisplaySettings(currentClass,currentName)
    local enabled=flags and flags[key]~=false or false
    UI.StyleCheckBox(box,enabled,false)
-   if enabled then mark:Show() else mark:Hide() end
   end
   button:SetScript("OnClick",function()
    if not currentClass or not currentName then return end
@@ -89,8 +88,8 @@ function WeightsWatcher.CreateWeightsPage(parent)
   button:SetScript("OnLeave",refresh)
   return refresh,button
  end
- local refreshSetFlag,setFlagButton=profileFlag("includeInSet","weights.include-in-set",110,profileButton,6)
- local refreshTooltipFlag=profileFlag("showInTooltips","weights.show-in-tooltips",104,setFlagButton,2)
+ local refreshSetFlag,setFlagButton=profileFlag("includeInSet","weights.include-in-set",94,profileButton,4)
+ local refreshTooltipFlag=profileFlag("showInTooltips","weights.show-in-tooltips",94,setFlagButton,2)
  local profileMenu=CreateFrame("Frame","WWProfileDropdownMenu",page); profileMenu:SetWidth(200); profileMenu:SetFrameStrata("DIALOG"); if page.GetFrameLevel and profileMenu.SetFrameLevel then local level=page:GetFrameLevel(); if type(level)=="number" then profileMenu:SetFrameLevel(level+20) end end; UI.StylePanel(profileMenu,UI.theme.bg2,UI.theme.accent); profileMenu:SetPoint("TOPLEFT",profileButton,"BOTTOMLEFT",0,0); profileMenu:Hide()
  local menuRows={}
  local newProfilePanel=CreateFrame("Frame",nil,page); newProfilePanel:SetPoint("TOPLEFT",page,"TOPLEFT",16,-60); newProfilePanel:SetPoint("TOPRIGHT",page,"TOPRIGHT",-16,-60); newProfilePanel:SetHeight(40); UI.StylePanel(newProfilePanel,UI.theme.bg2,UI.theme.accent); newProfilePanel:Hide()
@@ -100,19 +99,31 @@ function WeightsWatcher.CreateWeightsPage(parent)
  local cancelProfile=UI.CreateButton(newProfilePanel,nil,Localise("weights.cancel-profile"),80,26,false); cancelProfile:SetPoint("RIGHT",confirmProfile,"LEFT",-6,0)
  local tabBar=CreateFrame("Frame",nil,page); tabBar:SetPoint("TOPLEFT",page,"TOPLEFT",16,-58); tabBar:SetPoint("TOPRIGHT",page,"TOPRIGHT",-16,-58); tabBar:SetHeight(30)
  local viewport=CreateFrame("ScrollFrame","WWWeightScrollFrame",page); viewport:SetPoint("TOPLEFT",page,"TOPLEFT",16,-94); viewport:SetPoint("BOTTOMRIGHT",page,"BOTTOMRIGHT",-38,12)
- local content=CreateFrame("Frame",nil,viewport); content:SetSize(820,1); viewport:SetScrollChild(content)
+ local content=CreateFrame("Frame",nil,viewport); content:SetSize(600,1); viewport:SetScrollChild(content)
  local _,refreshWeightScroll=UI.CreateVerticalScrollBar(page,viewport,content)
+ local function updateContentWidth()
+  local width=viewport.GetWidth and viewport:GetWidth() or 0
+  if not width or width<1 then width=math.max(320,(page:GetWidth() or 700)-70) end
+  content:SetWidth(math.max(320,width))
+ end
+ updateContentWidth()
  status=makeLabel(page,"",10,UI.theme.muted); status:SetPoint("BOTTOMLEFT",page,"BOTTOMLEFT",16,1)
  fields,targetFields={},{}
  local function repositionContent(showCreate)
   tabBar:ClearAllPoints(); tabBar:SetPoint("TOPLEFT",page,"TOPLEFT",16,showCreate and -104 or -58); tabBar:SetPoint("TOPRIGHT",page,"TOPRIGHT",-16,showCreate and -104 or -58)
-  viewport:ClearAllPoints(); viewport:SetPoint("TOPLEFT",page,"TOPLEFT",16,showCreate and -140 or -94); viewport:SetPoint("BOTTOMRIGHT",page,"BOTTOMRIGHT",-38,12); refreshWeightScroll()
+  viewport:ClearAllPoints(); viewport:SetPoint("TOPLEFT",page,"TOPLEFT",16,showCreate and -140 or -94); viewport:SetPoint("BOTTOMRIGHT",page,"BOTTOMRIGHT",-38,12)
+  updateContentWidth(); refreshWeightScroll()
  end
  local function showCreate(show)
   if show then newProfilePanel:Show(); profileNameInput:SetText("") else newProfilePanel:Hide() end
   repositionContent(show)
  end
  createButton:SetScript("OnClick",function() if profileMenu:IsShown() then profileMenu:Hide() end; showCreate(not newProfilePanel:IsShown()) end)
+ duplicateButton:SetScript("OnClick",function()
+  if not currentName then return end
+  if profileMenu:IsShown() then profileMenu:Hide() end
+  showCreate(true); profileNameInput:SetText(currentName.." copy"); profileNameInput:SetFocus(); profileNameInput:HighlightText()
+ end)
  cancelProfile:SetScript("OnClick",function() showCreate(false) end)
  local function clearContent()
   for _,child in ipairs({content:GetChildren()}) do child:Hide(); child:SetParent(nil) end
@@ -148,8 +159,8 @@ function WeightsWatcher.CreateWeightsPage(parent)
  end
  local function addInputRow(y,labelText,value,key,isTarget,width,relative)
   local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8,y); row:SetPoint("TOPRIGHT",content,"TOPRIGHT",-8,y); row:SetHeight(30)
-  local label=makeLabel(row,labelText,12,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-45,0); label:SetJustifyH("LEFT")
-  local input=CreateFrame("EditBox",nil,row); input:SetSize(31,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(value or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0)
+  local label=makeLabel(row,labelText,12,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-50,0); label:SetJustifyH("LEFT")
+  local input=CreateFrame("EditBox",nil,row); input:SetSize(40,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(value or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0)
   if isTarget then targetFields[key]=input else fields[key]=input end
  end
  local function buildTabs(groups)
@@ -170,11 +181,11 @@ function WeightsWatcher.CreateWeightsPage(parent)
   local y=-8
   for _,entry in ipairs(fixedSlots) do
    local slot,slotKey=entry[1],entry[2]
-   local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8,y); row:SetPoint("TOPRIGHT",content,"TOPRIGHT",-8,y); row:SetHeight(34)
+   local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8,y); row:SetPoint("TOPRIGHT",content,"TOPRIGHT",-8,y); row:SetWidth(math.max(280,(content:GetWidth() or 600)-16)); row:SetHeight(34)
    local label=makeLabel(row,Localise(slotKey),12,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",5,0)
-   local buttonWidth=math.max(130,math.min(330,(page:GetWidth() or 700)-190))
+   local buttonWidth=math.max(130,math.min(330,math.floor((row:GetWidth() or content:GetWidth() or 500)*0.58)))
    local button=UI.CreateButton(row,nil,itemTitle(fixedDraft[slot]),buttonWidth,27,false); button:SetPoint("RIGHT",row,"RIGHT",-3,0)
-   label:SetPoint("RIGHT",button,"LEFT",-7,0)
+   label:SetPoint("RIGHT",button,"LEFT",-5,0)
    button:SetScript("OnClick",function() collectDraft(); collectAvailable(slot,button) end)
    y=y-36
   end
@@ -183,8 +194,8 @@ function WeightsWatcher.CreateWeightsPage(parent)
  local function renderTargetSection()
   local width=math.max(300,content:GetWidth() or 700); local columns=width>=700 and 2 or 1; local colWidth=(width-24)/columns; local rows=math.ceil(#targetSpecs/columns)
   for index,spec in ipairs(targetSpecs) do local col=(index-1)%columns; local line=math.floor((index-1)/columns); local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8+col*colWidth,-8-line*34); row:SetWidth(colWidth-8); row:SetHeight(30)
-   local label=makeLabel(row,Localise(spec[2]),14,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-45,0)
-   local input=CreateFrame("EditBox",nil,row); input:SetSize(31,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(targetDraft[spec[1]] or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0); targetFields[spec[1]]=input
+   local label=makeLabel(row,Localise(spec[2]),14,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-50,0)
+   local input=CreateFrame("EditBox",nil,row); input:SetSize(40,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(targetDraft[spec[1]] or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0); targetFields[spec[1]]=input
   end
   content:SetHeight(math.max(1,rows*34+12))
  end
@@ -206,8 +217,8 @@ function WeightsWatcher.CreateWeightsPage(parent)
    for index,stat in ipairs(stats) do
     local column=(index-1)%columns; local line=math.floor((index-1)/columns); local y=-8-line*33
     local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",content,"TOPLEFT",8+column*columnWidth,y); row:SetWidth(columnWidth-8); row:SetHeight(30)
-    local label=makeLabel(row,Localise(stat),14,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-45,0); label:SetJustifyH("LEFT")
-    local input=CreateFrame("EditBox",nil,row); input:SetSize(31,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(weightDraft[stat] or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0); fields[stat]=input
+    local label=makeLabel(row,Localise(stat),14,UI.theme.text); label:SetPoint("LEFT",row,"LEFT",4,0); label:SetPoint("RIGHT",row,"RIGHT",-50,0); label:SetJustifyH("LEFT")
+    local input=CreateFrame("EditBox",nil,row); input:SetSize(40,23); input:SetPoint("RIGHT",row,"RIGHT",-4,0); input:SetAutoFocus(false); input:SetJustifyH("RIGHT"); input:SetText(weightDraft[stat] or "0"); UI.ThemeFont(input,12,false); UI.StylePanel(input,UI.theme.bg3,UI.theme.border); input:SetTextInsets(5,5,0,0); fields[stat]=input
    end
    content:SetHeight(math.max(1,math.ceil(#stats/columns)*33+12))
   end
@@ -247,6 +258,6 @@ function WeightsWatcher.CreateWeightsPage(parent)
   if not WeightsWatcher.Services or not WeightsWatcher.Services.settings then return end
   local class,name,scale=selectedScale(); fillFromProfile(class,name,scale); activeSection=nil; drawPage(); refreshProfileMenu()
  end)
- page:SetScript("OnSizeChanged",function() if currentName then collectDraft(); drawPage() end end)
+ page:SetScript("OnSizeChanged",function() updateContentWidth(); if currentName then collectDraft(); drawPage() end end)
  return page
 end
