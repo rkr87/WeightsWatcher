@@ -22,6 +22,29 @@ local function addIdealStats(target, source)
   local name=ww_englishStats[key] or key; target[name]=(target[name] or 0)+value
  end end
 end
+local function normalizedWeightDivisor(scale)
+ local settings=SettingsRepository.GetOptions() or {}
+ if not (settings.tooltip and settings.tooltip.normalizeWeights) then return 1 end
+ local total=0; for _,value in pairs(scale or {}) do if type(value)=='number' then total=total+math.abs(value) end end
+ return total>0 and total or 1
+end
+local function weightedStatLines(stats,scale)
+ local lines,divisor={},normalizedWeightDivisor(scale)
+ for stat,value in pairs(stats or {}) do if type(value)=='number' and value~=0 then
+  local score=WeightsWatcher.getWeight(ww_englishStats[stat] or stat,value,scale)/divisor
+  if score~=0 then lines[#lines+1]={stat=ww_englishStats[stat] or stat,value=value,score=score} end
+ end end
+ table.sort(lines,function(a,b) return a.stat<b.stat end)
+ return lines
+end
+local function gemBreakdown(labels,scale)
+ local result={}
+ for index,gemID in ipairs(labels or {}) do
+  local gem=GemCatalog.GetInfo(gemID)
+  if gem and gem.info then result[#result+1]={index=index,id=gemID,stats=weightedStatLines(gem.info[2],scale)} end
+ end
+ return result
+end
 local function bestGemVariant(group,scale)
  local best,bestScore
  for _,gem in ipairs(group or {}) do
@@ -51,12 +74,14 @@ local function allConfiguredGemOptions(socketColor,scale,capNames,allowMismatch,
  if not catalog then return choices end
  local options=gemOptions()
  local qualityLimit=options.qualityLimit or 7
+ local firstTier=qualityLimit==0 and GemCatalog.GetMaximumTier() or qualityLimit
+ local lastTier=qualityLimit==0 and firstTier or 1
  local bySignature={}
  for source,types in pairs(catalog) do
   if options.sources and options.sources[source] then
    for gemType,qualities in pairs(types) do
     if options.types and options.types[gemType] and (gemType~='Jewelcrafter-Only' or not WeightsWatcher.HasProfession or WeightsWatcher.HasProfession('Jewelcrafting')) then
-     for quality=qualityLimit,1,-1 do
+     for quality=firstTier,lastTier,-1 do
       for gemID,gemInfo in pairs(qualities[quality] or {}) do
        local color=gemInfo[1]
        local matches=not extraSocket and socketColor and WeightsWatcher.matchesSocket(color,socketColor) or false
@@ -131,6 +156,30 @@ local function idealGemLoadouts(info,scale,caps,bonusSockets)
  end
  return result
 end
+local function rankedEnchantAlternatives(link,choices,scale)
+ local _,currentID=(link or ''):match('item:(%d+):(%d+)')
+ local current
+ for _,choice in ipairs(choices or {}) do
+  if currentID and currentID~='0' and choice.enchantID and tostring(choice.enchantID)==currentID then current=copy(choice); current.applied=true; break end
+ end
+ if not current then
+  local score=0
+  if currentID and currentID~='0' and WeightsWatcher.EnchantWeight then
+   local ok,value=pcall(WeightsWatcher.EnchantWeight,link,scale)
+   if ok and type(value)=='number' then score=value end
+  end
+  current={name=currentID and currentID~='0' and Localise('enhancement.current') or Localise('results.no-enchant'),score=score,stats={},reasons={},applied=true}
+ end
+ local better={}
+ for _,choice in ipairs(choices or {}) do
+  if choice.score>(current.score or 0) then better[#better+1]=copy(choice) end
+ end
+ table.sort(better,function(a,b) if a.score~=b.score then return a.score>b.score end return a.name<b.name end)
+ local result={current}
+ for i=1,math.min(4,#better) do result[#result+1]=better[i] end
+ table.sort(result,function(a,b) if a.score~=b.score then return a.score>b.score end if a.applied~=b.applied then return a.applied end return a.name<b.name end)
+ return result
+end
 function WeightsWatcher.IdealizedItemVariants(link,class,scale,loc,slot,subtype,itemLevel,itemQuality,caps)
  local baseLink=WeightsWatcher.BareItemLink(link); if not baseLink then return nil end
  local info=ItemReadModel.GetBareItemInfo(baseLink)
@@ -167,7 +216,8 @@ function WeightsWatcher.IdealizedItemVariants(link,class,scale,loc,slot,subtype,
   end
   gemLoadouts={{stats=gemStats,score=(ideal.score or baseScore)-baseScore+(extraScore or 0),labels=labels,socketBonusActive=ideal.socketBonusActive}}
  end
- local enchantComparisons=WeightsWatcher.IdealEnchantExpansionSummary and WeightsWatcher.IdealEnchantExpansionSummary(slot,loc,scale,subtype,itemLevel,itemQuality,characterLevel) or {}
+ local enchantTooltipChoices=WeightsWatcher.IdealEnchantTooltipChoices and WeightsWatcher.IdealEnchantTooltipChoices(slot,loc,scale,subtype,itemLevel,itemQuality,characterLevel) or {}
+ local enchantAlternatives=rankedEnchantAlternatives(link,enchantTooltipChoices,scale)
  local choices=WeightsWatcher.IdealEnchantChoices and WeightsWatcher.IdealEnchantChoices(slot,loc,scale,subtype,itemLevel,itemQuality,characterLevel)
  if not choices then
   local enchant,enchantScore
@@ -180,7 +230,8 @@ function WeightsWatcher.IdealizedItemVariants(link,class,scale,loc,slot,subtype,
   if #variants >= SET_ITEM_VARIANT_LIMIT then error('set-item-variants-too-complex', 0) end
   variants[#variants+1]={link=link,score=baseScore+(gems.score or 0)+(enchant.score or 0),stats=stats,loc=loc,
    idealEnchant=enchant.name or Localise('results.no-enchant'),enchantProc=enchant.proc,
-   idealEnchantStats=copy(enchant.stats or {}),idealEnchantComparisons=enchantComparisons,idealGems=copy(gems.labels or {}),
+   idealEnchantStats=copy(enchant.stats or {}),idealEnchantTooltipChoices=enchantTooltipChoices,idealEnchantAlternatives=copy(enchantAlternatives),idealGems=copy(gems.labels or {}),
+   scoreBreakdown={item=weightedStatLines(info.normalStats,scale),enchant={name=enchant.name or Localise('results.no-enchant'),stats=weightedStatLines(enchant.stats,scale)},gems=gemBreakdown(gems.labels,scale)},
    gemSlotCount=#(info.sockets or {}),bonusGemSlots=bonusGemSlots,idealBonusEnhancement=idealBonusEnhancement,
    socketBonusActive=gems.socketBonusActive and true or false}
  end end

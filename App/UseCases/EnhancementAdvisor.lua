@@ -53,7 +53,9 @@ local function optionExpansion(option)
 end
 local function optionReasons(option,loc,itemLevel,itemQuality,characterLevel)
  local reasons={}
- if option.minItemLevel and type(itemLevel)=='number' and itemLevel<option.minItemLevel then
+ local heirloom=itemQuality==7 or itemQuality=='7'
+ local classicHeirloom=heirloom and optionExpansion(option)=='Classic'
+ if option.minItemLevel and not classicHeirloom and type(itemLevel)=='number' and itemLevel<option.minItemLevel then
   reasons[#reasons+1]=Localise('enhancement.reason.item-level',{level=option.minItemLevel})
  end
  if option.minCharacterLevel and type(characterLevel)=='number' and characterLevel<option.minCharacterLevel then
@@ -94,6 +96,26 @@ function WeightsWatcher.IdealEnchantChoices(slot,loc,scale,subtype,itemLevel,ite
  end
  return choices
 end
+function WeightsWatcher.IdealEnchantTooltipChoices(slot,loc,scale,subtype,itemLevel,itemQuality,characterLevel)
+ local key=enchantSlotKey(slot,loc); local result={}
+ for _,option in ipairs(options[key] or {}) do
+  local classicHeirloom=(itemQuality==7 or itemQuality=='7') and optionExpansion(option)=='Classic'
+  local levelOK=classicHeirloom or not option.minItemLevel or type(itemLevel)~='number' or itemLevel>=option.minItemLevel
+  local characterLevelOK=not option.minCharacterLevel or type(characterLevel)~='number' or characterLevel>=option.minCharacterLevel
+  local heirloomBlocked=optionExpansion(option)~='Classic' and (itemQuality==7 or itemQuality=='7')
+  local weaponBlocked=option.twoHanded and loc~='INVTYPE_2HWEAPON'
+  if levelOK and characterLevelOK and not heirloomBlocked and not weaponBlocked then
+   local reasons=optionReasons(option,loc,itemLevel,itemQuality,characterLevel)
+   result[#result+1]={name=optionName(option),score=scoreOption(option,scale),reasons=reasons,stats=option.stats or {},proc=option.proc,expansion=optionExpansion(option),enchantID=option.enchantID}
+  end
+ end
+ table.sort(result,function(a,b)
+  if a.score~=b.score then return a.score>b.score end
+  return a.name<b.name
+ end)
+ return result
+end
+
 function WeightsWatcher.IdealEnchantExpansionSummary(slot,loc,scale,subtype,itemLevel,itemQuality,characterLevel)
  local key=enchantSlotKey(slot,loc); local bestPotential,bestAvailable,bestRestricted={},{},{}
  for _,option in ipairs(options[key] or {}) do
