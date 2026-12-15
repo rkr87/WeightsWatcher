@@ -32,7 +32,7 @@ local function weightedStatLines(stats,scale)
  local lines,divisor={},normalizedWeightDivisor(scale)
  for stat,value in pairs(stats or {}) do if type(value)=='number' and value~=0 then
   local score=WeightsWatcher.getWeight(ww_englishStats[stat] or stat,value,scale)/divisor
-  if score~=0 then lines[#lines+1]={stat=ww_englishStats[stat] or stat,value=value,score=score} end
+  lines[#lines+1]={stat=ww_englishStats[stat] or stat,value=value,score=score}
  end end
  table.sort(lines,function(a,b) return a.stat<b.stat end)
  return lines
@@ -80,7 +80,7 @@ local function allConfiguredGemOptions(socketColor,scale,capNames,allowMismatch,
  for source,types in pairs(catalog) do
   if options.sources and options.sources[source] then
    for gemType,qualities in pairs(types) do
-    if options.types and options.types[gemType] and (gemType~='Jewelcrafter-Only' or not WeightsWatcher.HasProfession or WeightsWatcher.HasProfession('Jewelcrafting')) then
+    if options.types and (options.types[gemType] or gemType=='Jewelcrafter-Only') and (gemType~='Jewelcrafter-Only' or (WeightsWatcher.HasProfession and WeightsWatcher.HasProfession('Jewelcrafting'))) then
      for quality=firstTier,lastTier,-1 do
       for gemID,gemInfo in pairs(qualities[quality] or {}) do
        local color=gemInfo[1]
@@ -158,26 +158,27 @@ local function idealGemLoadouts(info,scale,caps,bonusSockets)
 end
 local function rankedEnchantAlternatives(link,choices,scale)
  local _,currentID=(link or ''):match('item:(%d+):(%d+)')
+ local result,seen={},{}
  local current
- for _,choice in ipairs(choices or {}) do
-  if currentID and currentID~='0' and choice.enchantID and tostring(choice.enchantID)==currentID then current=copy(choice); current.applied=true; break end
- end
- if not current then
-  local score=0
-  if currentID and currentID~='0' and WeightsWatcher.EnchantWeight then
-   local ok,value=pcall(WeightsWatcher.EnchantWeight,link,scale)
-   if ok and type(value)=='number' then score=value end
+ if currentID and currentID~='0' then
+  for _,choice in ipairs(choices or {}) do
+   if choice.enchantID and tostring(choice.enchantID)==currentID then current=copy(choice); current.applied=true; break end
   end
-  current={name=currentID and currentID~='0' and Localise('enhancement.current') or Localise('results.no-enchant'),score=score,stats={},reasons={},applied=true}
+  if not current then
+   local score=0
+   if WeightsWatcher.EnchantWeight then local ok,value=pcall(WeightsWatcher.EnchantWeight,link,scale); if ok and type(value)=='number' then score=value end end
+   current={name=Localise('enhancement.current'),score=score,stats={},reasons={},applied=true}
+  end
+  result[#result+1]=current; seen[tostring(current.enchantID or currentID)]=true
  end
  local better={}
  for _,choice in ipairs(choices or {}) do
-  if choice.score>(current.score or 0) then better[#better+1]=copy(choice) end
+  local key=tostring(choice.enchantID or choice.name or '')
+  if not seen[key] and (choice.score or 0)>0 and #(choice.reasons or {})==0 then better[#better+1]=copy(choice) end
  end
  table.sort(better,function(a,b) if a.score~=b.score then return a.score>b.score end return a.name<b.name end)
- local result={current}
- for i=1,math.min(4,#better) do result[#result+1]=better[i] end
- table.sort(result,function(a,b) if a.score~=b.score then return a.score>b.score end if a.applied~=b.applied then return a.applied end return a.name<b.name end)
+ for i=1,math.min(5,#better) do result[#result+1]=better[i] end
+ table.sort(result,function(a,b) if a.score~=b.score then return a.score>b.score end if a.applied~=b.applied then return a.applied end return (a.name or '')<(b.name or '') end)
  return result
 end
 function WeightsWatcher.IdealizedItemVariants(link,class,scale,loc,slot,subtype,itemLevel,itemQuality,caps)
