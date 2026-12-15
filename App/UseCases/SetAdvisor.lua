@@ -270,9 +270,19 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   if #locked==0 then error('fixed-item-not-eligible',0) end
   candidates[fixedSlot]=locked
  end
+ -- Compare recommendations with the player's real equipped gear: actual gems,
+ -- actual permanent enchants, and parsed use effects, not each item's highest
+ -- raw-scoring hypothetical enchant variant.
  local originalSet={}
- for slot,item in pairs(set) do originalSet[slot]=item end
- local original=score(set,caps,scale,profile.priority)
+ for slot in pairs(slots) do
+  local link=Client.GetInventoryItemLink('player',slot)
+  if link then
+   local ok,item=pcall(WeightsWatcher.ScoreItem,link,class,scale,true)
+   if ok and item then originalSet[slot]=item end
+  end
+ end
+ for slot,item in pairs(set) do if not originalSet[slot] then originalSet[slot]=item end end
+ local original=score(originalSet,caps,scale,profile.priority)
  if diagnosticOnly then
   local mapping,items,equippedIDs={},{},{}
   for slot,list in pairs(candidates) do
