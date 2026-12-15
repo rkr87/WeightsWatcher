@@ -290,6 +290,7 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
           originalScore=original,items=items,candidates=mapping,equipped=equippedIDs,observed=observed,bankOpen=bank and true or false,
           bagCount=bagFound,bankCount=bankFound,bankSlots=bankSlots,bankBags=bankBags,skipped=skipped,uncached=uncached,scanErrors=scanErrors}
  end
+ local displayCandidates={}; for slot,list in pairs(candidates) do displayCandidates[slot]=copy(list) end
  local set,optimizerScore,nodes,removed=WeightsWatcher.OptimizeSet(candidates,caps,scale,profile.priority,normalizeWeights())
  local final,totals=score(set,caps,scale,profile.priority)
  for slot=1,18 do
@@ -307,7 +308,7 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   end
  end
  local topCandidatesBySlot={}
- for slot,list in pairs(candidates) do
+ for slot,list in pairs(displayCandidates) do
   local byItem={}
   for _,candidate in ipairs(list) do
    local key=itemKey(candidate.link)
@@ -317,15 +318,11 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   local ranked={}; for _,candidate in pairs(byItem) do ranked[#ranked+1]=candidate end
   table.sort(ranked,function(a,b) if (a.score or 0)~=(b.score or 0) then return (a.score or 0)>(b.score or 0) end; return (a.link or '')<(b.link or '') end)
   topCandidatesBySlot[slot]={}
-  local included={}
-  for index=1,math.min(12,#ranked) do
-   local candidate=ranked[index]
-   topCandidatesBySlot[slot][#topCandidatesBySlot[slot]+1]={link=candidate.link,score=candidate.score or 0,quality=select(3,Client.GetItemInfo(candidate.link)),where=candidate.where}
-   included[itemKey(candidate.link)]=true
-  end
-  local equippedItem=originalSet[slot]
-  if equippedItem and not included[itemKey(equippedItem.link)] then
-   topCandidatesBySlot[slot][#topCandidatesBySlot[slot]+1]={link=equippedItem.link,score=equippedItem.score or 0,quality=select(3,Client.GetItemInfo(equippedItem.link)),where='equipped'}
+  for _,candidate in ipairs(ranked) do
+   if (candidate.score or 0)>0 then
+    topCandidatesBySlot[slot][#topCandidatesBySlot[slot]+1]={link=candidate.link,score=candidate.score or 0,quality=select(3,Client.GetItemInfo(candidate.link)),where=candidate.where}
+    if #topCandidatesBySlot[slot]>=5 then break end
+   end
   end
  end
  local rows={}
@@ -334,6 +331,14 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   local counterfactual={}; for slot,current in pairs(set) do counterfactual[slot]=current end
   counterfactual[i]=originalSet[i]
   local slotDelta=final-score(counterfactual,caps,scale,profile.priority)
+  if item and originalSet[i] and itemKey(item.link)==itemKey(originalSet[i].link) then
+   -- The same physical item with the same stat vector is not an upgrade just
+   -- because the optimizer labels the equivalent applied enchant differently.
+   local sameStats=true
+   for key,value in pairs(item.stats or {}) do if (originalSet[i].stats or {})[key]~=value then sameStats=false; break end end
+   if sameStats then for key,value in pairs(originalSet[i].stats or {}) do if (item.stats or {})[key]~=value then sameStats=false; break end end end
+   if sameStats then slotDelta=0 end
+  end
   local slotCandidates=copy(topCandidatesBySlot[i] or {})
   if item then
    local selectedKey=itemKey(item.link)

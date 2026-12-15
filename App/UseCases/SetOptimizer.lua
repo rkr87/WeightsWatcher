@@ -82,7 +82,7 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
  end
  if not dpInputMode then
  for _,slot in ipairs(order) do
-  if single[slot] or slot==11 or slot==13 then
+  if single[slot] or slot==11 or slot==12 or slot==13 or slot==14 then
    local list=candidates[slot]; local kept={}; local needed=single[slot] and 1 or 2
    for i,b in ipairs(list) do
     local count=0
@@ -90,7 +90,6 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
     if count>=needed then removed=removed+1 else kept[#kept+1]=b end
    end
    candidates[slot]=kept
-   if slot==11 or slot==13 then candidates[slot+1]=kept end
   end
  end
  end
@@ -163,6 +162,14 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
   if nodes>maxSearchNodes then error('set-search-too-complex',0) end
   if nodes%yieldInterval==0 then coroutine.yield(nodes) end
  end
+ local function sameCandidatePool(a,b)
+  if #a~=#b then return false end
+  for i,item in ipairs(a) do
+   local other=b[i]
+   if not other or (item.variantID or item.id)~=(other.variantID or other.id) then return false end
+  end
+  return true
+ end
  -- Exact DP handles supported independent cap dimensions; other cases use bounded search.
  local function solveCappedDP()
   local keys,product={},1
@@ -198,7 +205,10 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
   for _,slot in ipairs(simple) do if not singleGroup(slot) then return false end end
   local function linkItemID(item) return tonumber(item.link:match('item:(%d+)')) end
   local function pairGroup(firstSlot,label)
-   local pool=candidates[firstSlot] or {}; local opts={{items={},base=0,ratings={}}}
+   local firstPool=candidates[firstSlot] or {}
+   local secondPool=candidates[firstSlot+1] or {}
+   local symmetric=sameCandidatePool(firstPool,secondPool)
+   local opts={{items={},base=0,ratings={}}}
    local function addPair(a,b)
     local opt={items={},base=0,ratings={}}
     if a then opt.items[firstSlot]=a; opt.base=opt.base+a.score end
@@ -210,14 +220,22 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
     end
     opts[#opts+1]=opt; return true
    end
-   if not addPair(pool[1],nil) then return false end
-   for i=2,#pool do if not addPair(pool[i],nil) then return false end end
-   for i=1,#pool do for j=i+1,#pool do
-    local a,b=pool[i],pool[j]
-    if a.id~=b.id and not(a.unique and b.unique and linkItemID(a)==linkItemID(b)) then
-     if not addPair(a,b) then return false end
-    end
-   end end
+   for _,a in ipairs(firstPool) do if not addPair(a,nil) then return false end end
+   if not symmetric then for _,b in ipairs(secondPool) do if not addPair(nil,b) then return false end end end
+   if symmetric then
+    for i=1,#firstPool do for j=i+1,#firstPool do
+     local a,b=firstPool[i],firstPool[j]
+     if a.id~=b.id and not(a.unique and b.unique and linkItemID(a)==linkItemID(b)) then
+      if not addPair(a,b) then return false end
+     end
+    end end
+   else
+    for _,a in ipairs(firstPool) do for _,b in ipairs(secondPool) do
+     if a.id~=b.id and not(a.unique and b.unique and linkItemID(a)==linkItemID(b)) then
+      if not addPair(a,b) then return false end
+     end
+    end end
+   end
    groups[#groups+1]={opts=opts,label=label}; return true
   end
   if not pairGroup(11,'rings') or not pairGroup(13,'trinkets') then return false end
@@ -301,7 +319,7 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
    if slot==17 and partial[16] and partial[16].loc=='INVTYPE_2HWEAPON' then legal=false end
    -- Interchangeable ring and trinket slots have identical scores; only
    -- enumerate one ordering of a pair (and put a lone item in the first).
-   if slot==12 or slot==14 then local first=partial[slot-1]; if not first or item.id<=first.id then legal=false end end
+   if slot==12 and sameCandidatePool(candidates[11] or {},candidates[12] or {}) or slot==14 and sameCandidatePool(candidates[13] or {},candidates[14] or {}) then local first=partial[slot-1]; if not first or item.id<=first.id then legal=false end end
    if legal then
     partial[slot]=item; used[item.id]=true
     if item.unique then unique[id]=true end
