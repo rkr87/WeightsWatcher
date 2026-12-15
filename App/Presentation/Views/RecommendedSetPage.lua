@@ -16,23 +16,30 @@ frame:SetWidth(920); frame:SetHeight(520); frame:SetPoint('CENTER'); frame:SetFr
 frame:SetMovable(false); frame:EnableMouse(true)
 UI.StylePanel(frame,UI.theme.bg,UI.theme.border)
 frame:Hide()
-local selector=CreateFrame('Frame','WWBestSetSelector',frame)
-selector:SetPoint('TOPLEFT',frame,'TOPLEFT',8,-5); selector:SetSize(260,32)
+local selector=CreateFrame('Frame','WWBestSetHeader',frame)
+selector:SetPoint('TOPLEFT',frame,'TOPLEFT',8,-7); selector:SetPoint('TOPRIGHT',frame,'TOPRIGHT',-8,-7); selector:SetHeight(44)
 UI.StylePanel(selector,UI.theme.bg2,UI.theme.border)
-local resultName=selector:CreateFontString('WWBestSetResultName','OVERLAY','GameFontNormal')
-resultName:SetPoint('LEFT',selector,'LEFT',10,0); resultName:SetWidth(178); resultName:SetJustifyH('LEFT'); UI.ThemeFont(resultName,13,true); resultName:SetTextColor(UI.theme.white[1],UI.theme.white[2],UI.theme.white[3])
-local previous=UI.CreateButton(selector,'WWBestSetPreviousButton','‹',28,26,false)
-previous:SetPoint('RIGHT',selector,'RIGHT',-36,0)
-local next=UI.CreateButton(selector,'WWBestSetNextButton','›',28,26,false)
-next:SetPoint('RIGHT',selector,'RIGHT',-4,0)
-local scan=frame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); scan:SetPoint('LEFT',selector,'RIGHT',10,0); scan:SetPoint('RIGHT',frame,'RIGHT',-8,0); scan:SetJustifyH('RIGHT'); UI.ThemeFont(scan,12,false)
+local profileButton=UI.CreateButton(selector,'WWBestSetResultDropdownButton',Localise('results.none')..' ▾',190,30,false)
+profileButton:SetPoint('LEFT',selector,'LEFT',8,0)
+local function headerMetric(name,key,x,width)
+ local tile=CreateFrame('Frame',nil,selector); tile:SetSize(width,32); tile:SetPoint('LEFT',selector,'LEFT',x,0); UI.StylePanel(tile,UI.theme.bg,{0.19,0.19,0.19,1})
+ local label=tile:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); label:SetPoint('LEFT',tile,'LEFT',6,0); label:SetWidth(width-52); label:SetJustifyH('LEFT'); UI.ThemeFont(label,10,true); label:SetText(Localise(key)); label:SetTextColor(UI.theme.muted[1],UI.theme.muted[2],UI.theme.muted[3])
+ local value=tile:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); value:SetPoint('RIGHT',tile,'RIGHT',-6,0); value:SetJustifyH('RIGHT'); UI.ThemeFont(value,13,true); value:SetText('—'); value:SetTextColor(UI.theme.white[1],UI.theme.white[2],UI.theme.white[3])
+ return value
+end
+local scoreValue=headerMetric('score','window.metric.score',212,122)
+local targetsValue=headerMetric('targets','window.metric.targets',340,140)
+local recalculate=UI.CreateButton(selector,'WWBestSetRecalculateButton',Localise('window.recalculate'),108,30,true)
+recalculate:SetPoint('RIGHT',selector,'RIGHT',-7,0)
+local profileMenu=CreateFrame('Frame','WWBestSetProfileMenu',frame); profileMenu:SetWidth(210); profileMenu:SetFrameStrata('DIALOG'); UI.StylePanel(profileMenu,UI.theme.bg2,UI.theme.accent); profileMenu:SetPoint('TOPLEFT',profileButton,'BOTTOMLEFT',0,0); profileMenu:Hide()
+local profileMenuEntries={}
 local header=CreateFrame('Frame',nil,frame)
-header:SetPoint('TOPLEFT',frame,'TOPLEFT',7,-43); header:SetPoint('TOPRIGHT',frame,'TOPRIGHT',-22,-43); header:SetHeight(24)
+header:SetPoint('TOPLEFT',frame,'TOPLEFT',7,-58); header:SetPoint('TOPRIGHT',frame,'TOPRIGHT',-22,-58); header:SetHeight(24)
 UI.StylePanel(header,{0.13,0.13,0.13,1},{0.22,0.22,0.22,1})
-local columns={{Localise('results.slot'),0,0.08},{Localise('results.item'),0.08,0.28},{Localise('results.enchant'),0.36,0.24},{Localise('results.gems'),0.60,0.24},{Localise('results.location'),0.84,0.16}}
+local columns={{Localise('results.slot'),0,0.08},{Localise('results.item'),0.08,0.25},{Localise('results.enchant'),0.33,0.21},{Localise('results.gems'),0.54,0.22},{Localise('results.location'),0.76,0.14},{Localise('results.score'),0.90,0.10}}
 local ROW_HEIGHT_SINGLE=18
-local ROW_HEIGHT=29 -- compact two-line rows when an enchant and its stats are shown
-local ROW_HEIGHT_MAX=66 -- only rows with more than two sockets need extra lines
+local ROW_HEIGHT=29
+local ROW_HEIGHT_MAX=66
 local columnLabels={}
 for i,column in ipairs(columns) do
  local label=header:CreateFontString(nil,'OVERLAY','GameFontNormalSmall')
@@ -40,7 +47,7 @@ for i,column in ipairs(columns) do
  columnLabels[i]=label
 end
 local scroll=CreateFrame('ScrollFrame','WWBestSetScrollFrame',frame)
-scroll:SetPoint('TOPLEFT',frame,'TOPLEFT',5,-70); scroll:SetPoint('BOTTOMRIGHT',frame,'BOTTOMRIGHT',-24,5)
+scroll:SetPoint('TOPLEFT',frame,'TOPLEFT',5,-85); scroll:SetPoint('BOTTOMRIGHT',frame,'BOTTOMRIGHT',-24,5)
 scroll:EnableMouseWheel(true)
 local rowContainer=CreateFrame('Frame',nil,scroll)
 rowContainer:SetSize(880,1)
@@ -102,12 +109,21 @@ local function qualityColor(link)
  end
  return {0.85,0.85,0.85}
 end
+local function preventTooltipLineWrap()
+ local count=GameTooltip.NumLines and GameTooltip:NumLines()
+ if type(count)~='number' then return end
+ for _,side in ipairs({'TextLeft','TextRight'}) do
+  local font=getglobal('GameTooltip'..side..count)
+  if font and font.SetWordWrap then font:SetWordWrap(false) end
+ end
+end
 local function makeRow(index)
  local row=CreateFrame('Button',nil,rowContainer)
  row:SetHeight(ROW_HEIGHT); row:SetPoint('TOPLEFT',rowContainer,'TOPLEFT',2,0)
  local band=row:CreateTexture(nil,'BACKGROUND')
  band:SetTexture('Interface\\Buttons\\WHITE8x8')
  band:SetAllPoints(row)
+ row.band=band
  band:SetVertexColor(1,1,1,index%2==0 and 0.055 or 0.025)
  local highlight=row:CreateTexture(nil,'HIGHLIGHT')
  highlight:SetTexture('Interface\\Buttons\\WHITE8x8')
@@ -120,38 +136,80 @@ local function makeRow(index)
   font:SetPoint('TOPLEFT',row,'TOPLEFT',column[2]*900+5,-2); font:SetWidth(column[3]*900-10); font:SetJustifyH('LEFT'); font:SetJustifyV('TOP'); font:SetWordWrap(false); UI.ThemeFont(font,11,i==1)
   fonts[i]=font
  end
- row.slotText,row.itemText,row.enchantText,row.gemText,row.locationText=fonts[1],fonts[2],fonts[3],fonts[4],fonts[5]
+ row.slotText,row.itemText,row.enchantText,row.gemText,row.locationText,row.scoreText=fonts[1],fonts[2],fonts[3],fonts[4],fonts[5],fonts[6]
+ row.scoreText:SetJustifyH('RIGHT')
  row.enchantStatsText=row:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
  row.enchantStatsText:SetPoint('TOPLEFT',row,'TOPLEFT',columns[3][2]*900+5,-14)
  row.enchantStatsText:SetWidth(columns[3][3]*900-10); row.enchantStatsText:SetJustifyH('LEFT'); row.enchantStatsText:SetJustifyV('TOP'); row.enchantStatsText:SetWordWrap(false); UI.ThemeFont(row.enchantStatsText,10,false)
- row:SetScript('OnEnter',function(self)
-  if not self.link then return end
-  GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetHyperlink(self.link)
-  if self.item then
-   GameTooltip:AddLine(Localise('results.tooltip.selected'),0.3,1,0.3)
-   GameTooltip:AddLine(Localise('results.tooltip.enchant',{value=self.item.idealEnchant or Localise('results.no-enchant')}),1,1,1,true)
-   local enchantStats=FormatIdealEnchantStats and FormatIdealEnchantStats(self.item.idealEnchantStats)
-   if enchantStats and enchantStats~='' then GameTooltip:AddLine(Localise('results.tooltip.enchant-stats',{value=enchantStats}),0.85,0.95,0.75,true) end
-   if self.item.enchantProc then GameTooltip:AddLine(Localise('results.tooltip.proc',{value=self.item.enchantProc}),0.8,0.8,0.8,true) end
-   local comparisons=self.item.idealEnchantComparisons or {}
-   if #comparisons>0 then
-    GameTooltip:AddLine(Localise('enhancement.tooltip.expansion-heading'),UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3],true)
-    for _,option in ipairs(comparisons) do
-     local label=option.expansion..(option.isFallback and ' — '..Localise('enhancement.tooltip.available-alternative') or option.isRestrictedAlternative and ' — '..Localise('enhancement.tooltip.restricted-alternative') or '')..': '..option.name
-     local color=option.status=='restricted' and {1,0.58,0.32} or UI.theme.success
-     GameTooltip:AddLine(label,color[1],color[2],color[3],true)
-     local stats=FormatIdealEnchantStats and FormatIdealEnchantStats(option.stats)
-     if stats and stats~='' then GameTooltip:AddLine('  '..stats,0.82,0.82,0.82,true) end
-     if option.proc and option.proc~='' then GameTooltip:AddLine('  '..option.proc,0.78,0.78,0.78,true) end
-     for _,reason in ipairs(option.reasons or {}) do GameTooltip:AddLine('  '..reason,1,0.52,0.32,true) end
-    end
-   end
-   if self.item.idealGems and #self.item.idealGems>0 then GameTooltip:AddLine(Localise('results.tooltip.gems',{value=displayGemNames(self.item.idealGems)}),1,1,1,true) end
+ row.itemHover=CreateFrame('Button',nil,row)
+ row.itemHover:SetScript('OnEnter',function(self)
+  if not row.link then return end
+  GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetHyperlink(row.link); GameTooltip:Show()
+ end)
+ row.itemHover:SetScript('OnLeave',function() GameTooltip:Hide() end)
+ row.slotHover=CreateFrame('Button',nil,row)
+ row.slotHover:SetScript('OnEnter',function(self)
+  if not row.item then return end
+  GameTooltip:ClearLines(); GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetText(row.item.slot or '',UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3])
+  for rank,candidate in ipairs(row.item.topCandidates or {}) do
+   local n=Client.GetItemInfo and Client.GetItemInfo(candidate.link) or candidate.link or Localise('results.unknown-item')
+   local c=qualityColor(candidate.link); GameTooltip:AddDoubleLine(string.format('%d. %s',rank,n),string.format('%.2f',candidate.score or 0),c[1],c[2],c[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3])
   end
   GameTooltip:Show()
  end)
- row:SetScript('OnLeave',function() GameTooltip:Hide() end)
- row:SetScript('OnClick',function(self) if self.link and Client.IsShiftKeyDown and Client.IsShiftKeyDown() and Client.InsertItemLink then Client.InsertItemLink(self.link) end end)
+ row.slotHover:SetScript('OnLeave',function() GameTooltip:Hide() end)
+ row.scoreHover=CreateFrame('Button',nil,row)
+ row.scoreHover:SetScript('OnEnter',function(self)
+  if not row.item then return end
+  local b=row.item.scoreBreakdown or {}; GameTooltip:ClearLines(); GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetText(Localise('results.score-breakdown'),UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3])
+ local function addPart(title,part)
+   local sum=0; for _,line in ipairs(part or {}) do sum=sum+(line.score or 0) end
+   if #part>0 then
+    GameTooltip:AddDoubleLine(title,string.format('%+.2f',sum),UI.theme.text[1],UI.theme.text[2],UI.theme.text[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]); preventTooltipLineWrap()
+    for _,line in ipairs(part) do GameTooltip:AddDoubleLine('  '..tostring(line.stat),string.format('%+.2f',line.score or 0),UI.theme.muted[1],UI.theme.muted[2],UI.theme.muted[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]); preventTooltipLineWrap() end
+   end
+  end
+  addPart(Localise('results.item'),b.item)
+  if b.enchant then addPart(b.enchant.name or Localise('results.enchant'),b.enchant.stats) end
+  for _,gem in ipairs(b.gems or {}) do addPart(gemDisplayName(gem.id),gem.stats) end
+  GameTooltip:Show()
+ end)
+ row.scoreHover:SetScript('OnLeave',function() GameTooltip:Hide() end)
+ row.enchantHover=CreateFrame('Button',nil,row)
+ row.enchantHover:SetScript('OnEnter',function(self)
+  if not row.item then return end
+  GameTooltip:ClearLines(); GameTooltip:SetOwner(self,'ANCHOR_RIGHT')
+  local alternatives=row.item.idealEnchantAlternatives or {}
+  local eligible=row.item.idealEnchantTooltipChoices or {}
+  local shown={}
+  local function choiceKey(option)
+   return tostring(option.enchantID or ((option.name or '')..':'..tostring(option.score or 0)))
+  end
+  local function addChoice(option)
+   local restricted=#(option.reasons or {})>0
+   local label=option.name
+   if option.applied then label=label..' — '..Localise('enhancement.tooltip.applied') end
+   if option.name==row.item.idealEnchant then label=label..' — '..Localise('enhancement.tooltip.recommended') end
+   local color=restricted and {1,0.58,0.32} or UI.theme.success
+   GameTooltip:AddDoubleLine(label,string.format('%+.2f',option.score or 0),color[1],color[2],color[3],UI.theme.white[1],UI.theme.white[2],UI.theme.white[3]); preventTooltipLineWrap()
+   local stats=FormatIdealEnchantStats and FormatIdealEnchantStats(option.stats)
+   if stats and stats~='' then GameTooltip:AddLine('  '..stats,0.82,0.82,0.82,false); preventTooltipLineWrap() end
+   if option.proc and option.proc~='' then GameTooltip:AddLine('  '..option.proc,0.78,0.78,0.78,false); preventTooltipLineWrap() end
+   for _,reason in ipairs(option.reasons or {}) do GameTooltip:AddLine('  '..reason,1,0.52,0.32,false); preventTooltipLineWrap() end
+  end
+  if #alternatives>0 then
+   GameTooltip:AddLine(Localise('enhancement.tooltip.upgrades'),UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3],false)
+   for _,option in ipairs(alternatives) do shown[choiceKey(option)]=true; addChoice(option) end
+  end
+  if #eligible>0 then
+   if #alternatives>0 then GameTooltip:AddLine(Localise('enhancement.tooltip.eligible'),UI.theme.accent[1],UI.theme.accent[2],UI.theme.accent[3],false) end
+   for _,option in ipairs(eligible) do if not shown[choiceKey(option)] then addChoice(option) end end
+  end
+  GameTooltip:Show()
+ end)
+ row.enchantHover:SetScript('OnLeave',function() GameTooltip:Hide() end)
+ local function insertItemLink() if row.link and Client.IsShiftKeyDown and Client.IsShiftKeyDown() and Client.InsertItemLink then Client.InsertItemLink(row.link) end end
+ row:SetScript('OnClick',insertItemLink); row.itemHover:SetScript('OnClick',insertItemLink); row.enchantHover:SetScript('OnClick',insertItemLink)
  return row
 end
 for i=1,18 do slotRows[i]=makeRow(i) end
@@ -208,6 +266,7 @@ local function updateRow(row,item,index)
   local separator=totalSlots>2 and '\n' or '  ·  '
   row.gemText:SetText(gemColor..table.concat(lines,separator)..'|r')
  end
+ row.scoreText:SetText(string.format('%+.2f',item.score or 0))
  local label,kind=locationFor(item)
  row.locationText:SetText(label)
  local palette=kind=='good' and UI.theme.success or kind=='warn' and {0.88,0.70,0.18} or UI.theme.error
@@ -217,6 +276,7 @@ local function updateRow(row,item,index)
  local height=(hasEnchant and hasEnchantStats) and ROW_HEIGHT or ROW_HEIGHT_SINGLE
  if totalSlots>2 then height=math.max(height,math.min(ROW_HEIGHT_MAX,2+totalSlots*12)) end
  row:SetHeight(height)
+ row.itemHover:SetHeight(height); row.enchantHover:SetHeight(height); row.slotHover:SetHeight(height); row.scoreHover:SetHeight(height)
  row:Show()
  return height
 end
@@ -230,7 +290,7 @@ local function updateColumns()
  end
  for _,row in ipairs(slotRows) do
   row:SetWidth(width)
-  local fonts={row.slotText,row.itemText,row.enchantText,row.gemText,row.locationText}
+  local fonts={row.slotText,row.itemText,row.enchantText,row.gemText,row.locationText,row.scoreText}
   for i,font in ipairs(fonts) do
    local column=columns[i]
    font:ClearAllPoints(); font:SetPoint('TOPLEFT',row,'TOPLEFT',column[2]*width+5,-2)
@@ -238,6 +298,10 @@ local function updateColumns()
   end
   row.enchantStatsText:ClearAllPoints(); row.enchantStatsText:SetPoint('TOPLEFT',row,'TOPLEFT',columns[3][2]*width+5,-14)
   row.enchantStatsText:SetWidth(math.max(20,width*columns[3][3]-10))
+  row.itemHover:ClearAllPoints(); row.itemHover:SetPoint('TOPLEFT',row,'TOPLEFT',columns[2][2]*width,0); row.itemHover:SetSize(math.max(20,columns[2][3]*width),row:GetHeight())
+  row.enchantHover:ClearAllPoints(); row.enchantHover:SetPoint('TOPLEFT',row,'TOPLEFT',columns[3][2]*width,0); row.enchantHover:SetSize(math.max(20,columns[3][3]*width),row:GetHeight())
+  row.slotHover:ClearAllPoints(); row.slotHover:SetPoint('TOPLEFT',row,'TOPLEFT',columns[1][2]*width,0); row.slotHover:SetSize(math.max(20,columns[1][3]*width),row:GetHeight())
+  row.scoreHover:ClearAllPoints(); row.scoreHover:SetPoint('TOPLEFT',row,'TOPLEFT',columns[6][2]*width,0); row.scoreHover:SetSize(math.max(20,columns[6][3]*width),row:GetHeight())
  end
 end
 updateColumns()
@@ -245,22 +309,24 @@ refresh=function()
  local results=WeightsWatcher.bestSetResults or {}; if selected>#results then selected=1 end
  local result=results[selected]
  if not result then
-  resultName:SetText(Localise('results.none'))
-  scan:SetText(WeightsWatcher.searchStatus or Localise('results.waiting'))
+  profileButton:SetText(Localise('results.none')..' ▾')
+  scoreValue:SetText(WeightsWatcher.searchRunning and Localise('set.search.short') or '—'); targetsValue:SetText('—')
   for _,row in ipairs(slotRows) do row:Hide(); row.item=nil end
   if WeightsWatcher.RefreshMainWindowSummary then WeightsWatcher.RefreshMainWindowSummary(nil) end
   return
  end
- resultName:SetText(WeightsWatcher.FormatProfileName(result.class, result.name) or Localise('window.recommended'))
- local source
- if result.bankOpen then source=Localise('results.bank-open')
- elseif result.bankCached then source=Localise('results.bank-cached')
- else source=Localise('results.bank-unknown') end
- scan:SetText(WeightsWatcher.searchStatus or source)
- local totalHeight=0
+ profileButton:SetText((WeightsWatcher.FormatProfileName(result.class, result.name) or Localise('window.recommended'))..' ▾')
+ scoreValue:SetText(string.format('%+.2f',result.delta or 0))
+ local totalCaps,metCaps=0,0; for key,cap in pairs(result.caps or {}) do if type(cap)=='number' and cap>0 then totalCaps=totalCaps+1; if ((result.totals or {})[key] or 0)>=cap then metCaps=metCaps+1 end end end
+ targetsValue:SetText(totalCaps>0 and string.format('%d / %d',metCaps,totalCaps) or '—')
+ local totalHeight,visibleRows=0,0
  for i,row in ipairs(slotRows) do
   local height=updateRow(row,result.items[i],i)
   if height>0 then
+   visibleRows=visibleRows+1
+   -- Rows can be omitted (for example, an empty offhand next to a two-hander).
+   -- Stripe by displayed row order, not equipment-slot index.
+   row.band:SetVertexColor(1,1,1,visibleRows%2==0 and 0.055 or 0.025)
    row:ClearAllPoints()
    row:SetPoint('TOPLEFT',rowContainer,'TOPLEFT',2,-totalHeight)
    totalHeight=totalHeight+height
@@ -282,14 +348,19 @@ end
 scroll:SetScript('OnMouseWheel',function(_,delta) scrollBy(-delta*3) end)
 scroll:SetScript('OnShow',refresh)
 scroll:SetScript('OnSizeChanged',function() updateColumns(); refresh() end)
-local function cycleResult(direction)
- local count=#(WeightsWatcher.bestSetResults or {})
- if count==0 then return end
- selected=((selected-1+direction)%count)+1
- refresh()
+local function rebuildProfileMenu()
+ for _,entry in ipairs(profileMenuEntries) do entry:Hide() end
+ profileMenuEntries={}
+ for index,result in ipairs(WeightsWatcher.bestSetResults or {}) do
+  local button=CreateFrame('Button',nil,profileMenu); button:SetHeight(24); button:SetPoint('TOPLEFT',profileMenu,'TOPLEFT',4,-4-(index-1)*25); button:SetPoint('TOPRIGHT',profileMenu,'TOPRIGHT',-4,-4-(index-1)*25)
+  local label=button:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall'); label:SetPoint('LEFT',button,'LEFT',7,0); label:SetJustifyH('LEFT'); label:SetWidth(190); label:SetWordWrap(false); label:SetText(WeightsWatcher.FormatProfileName(result.class,result.name) or result.name)
+  button:SetScript('OnClick',function() selected=index; profileMenu:Hide(); refresh() end)
+  profileMenuEntries[#profileMenuEntries+1]=button
+ end
+ profileMenu:SetHeight(math.max(28,#profileMenuEntries*25+8))
 end
-previous:SetScript('OnClick',function() cycleResult(-1) end)
-next:SetScript('OnClick',function() cycleResult(1) end)
+profileButton:SetScript('OnClick',function() rebuildProfileMenu(); if profileMenu:IsShown() then profileMenu:Hide() else profileMenu:Show() end end)
+recalculate:SetScript('OnClick',function() if WeightsWatcher.searchRunning then WeightsWatcher.CancelMainWindowSearch() else WeightsWatcher.BestSet() end end)
 local searchStep
 local runner=CreateFrame('Frame')
 function WeightsWatcher.ScheduleBestSetSearch(step)
