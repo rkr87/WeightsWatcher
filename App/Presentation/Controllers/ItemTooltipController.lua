@@ -269,7 +269,7 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 							local firstRelevant = isPair or compareMethod == "1" or compareMethod == "both" or compareMethod == "worst"
 							local secondRelevant = isPair or compareMethod == "2" or compareMethod == "both" or compareMethod == "worst"
 							if WeightsWatcher.HasPermanentEnchant and (WeightsWatcher.HasPermanentEnchant(link) or (firstRelevant and WeightsWatcher.HasPermanentEnchant(compareLink)) or (secondRelevant and WeightsWatcher.HasPermanentEnchant(compareLink2))) then
-								displayComparison(Localise("tooltip.total-with-enchants"), true)
+								displayComparison("  " .. Localise("tooltip.total-with-enchants"), true)
 							end
 							if #(bareItemInfo.sockets) > 0 and showIdealWeights then
 								local currentScore = itemReadModel.GetIdealItemState(class, weight, bareLink).score
