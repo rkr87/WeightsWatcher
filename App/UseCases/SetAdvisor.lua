@@ -266,7 +266,13 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   for _,candidate in ipairs(candidates[fixedSlot] or {}) do if itemKey(candidate.link)==key then exists=true; break end end
   if not exists then add(fixedLink,'fixed item',nil,nil,nil) end
   local locked={}
-  for _,candidate in ipairs(candidates[fixedSlot] or {}) do if itemKey(candidate.link)==key then locked[#locked+1]=candidate end end
+  for _,candidate in ipairs(candidates[fixedSlot] or {}) do
+   if itemKey(candidate.link)==key then
+    local fixedCandidate=copy(candidate)
+    fixedCandidate.fixed=true
+    locked[#locked+1]=fixedCandidate
+   end
+  end
   if #locked==0 then error('fixed-item-not-eligible',0) end
   candidates[fixedSlot]=locked
  end

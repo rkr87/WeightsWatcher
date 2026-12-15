@@ -18,6 +18,10 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
  -- Dominance pruning is restricted to interchangeable candidates in simple slots.
  local order={1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18}
  local single={ [1]=true,[2]=true,[3]=true,[5]=true,[6]=true,[7]=true,[8]=true,[9]=true,[10]=true,[15]=true,[18]=true }
+ local fixedSlots={}
+ for slot,list in pairs(candidates) do
+  for _,item in ipairs(list) do if item.fixed then fixedSlots[slot]=true; break end end
+ end
  local relevant={}
  for key,cap in pairs(caps) do if cap>0 then
   relevant[statNames[key]]=true
@@ -214,7 +218,9 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
   end
   local groups={}
   local function singleGroup(slot)
-   local opts={{items={},base=0,ratings={}}}
+   local opts={}
+   if not fixedSlots[slot] then opts[1]={items={},base=0,ratings={}} end
+   if fixedSlots[slot] and #(candidates[slot] or {})==0 then return false end
    for _,item in ipairs(candidates[slot] or {}) do
     local opt={items={[slot]=item},base=item.score,ratings={}}
     for j,key in ipairs(keys) do
@@ -234,7 +240,9 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
    local firstPool=candidates[firstSlot] or {}
    local secondPool=candidates[firstSlot+1] or {}
    local symmetric=sameCandidatePool(firstPool,secondPool)
-   local opts={{items={},base=0,ratings={}}}
+   if fixedSlots[firstSlot] and #firstPool==0 or fixedSlots[firstSlot+1] and #secondPool==0 then return false end
+   local opts={}
+   if not fixedSlots[firstSlot] and not fixedSlots[firstSlot+1] then opts[1]={items={},base=0,ratings={}} end
    local function addPair(a,b)
     local opt={items={},base=0,ratings={}}
     if a then opt.items[firstSlot]=a; opt.base=opt.base+a.score end
@@ -246,8 +254,12 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
     end
     opts[#opts+1]=opt; return true
    end
-   for _,a in ipairs(firstPool) do if not addPair(a,nil) then return false end end
-   if not symmetric then for _,b in ipairs(secondPool) do if not addPair(nil,b) then return false end end end
+   if not fixedSlots[firstSlot+1] then
+    for _,a in ipairs(firstPool) do if not addPair(a,nil) then return false end end
+   end
+   if fixedSlots[firstSlot+1] and not fixedSlots[firstSlot] or not symmetric and not fixedSlots[firstSlot] then
+    for _,b in ipairs(secondPool) do if not addPair(nil,b) then return false end end
+   end
    if symmetric then
     for i=1,#firstPool do for j=i+1,#firstPool do
      local a,b=firstPool[i],firstPool[j]
@@ -265,8 +277,10 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
    groups[#groups+1]={opts=opts,label=label}; return true
   end
   if not pairGroup(11,'rings') or not pairGroup(13,'trinkets') then return false end
-  local weapons={{items={},base=0,ratings={}}}
+  local weapons={}
+  if not fixedSlots[16] and not fixedSlots[17] then weapons[1]={items={},base=0,ratings={}} end
   local mains,offs=candidates[16] or {},candidates[17] or {}
+  if fixedSlots[16] and #mains==0 or fixedSlots[17] and #offs==0 then return false end
   local function addWeapons(a,b)
    local opt={items={},base=0,ratings={}}
    if a then opt.items[16]=a; opt.base=opt.base+a.score end
@@ -278,8 +292,8 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
    end
    weapons[#weapons+1]=opt; return true
   end
-  for _,a in ipairs(mains) do if not addWeapons(a,nil) then return false end end
-  for _,b in ipairs(offs) do if not addWeapons(nil,b) then return false end end
+  if not fixedSlots[17] then for _,a in ipairs(mains) do if not addWeapons(a,nil) then return false end end end
+  if not fixedSlots[16] then for _,b in ipairs(offs) do if not addWeapons(nil,b) then return false end end end
   for _,a in ipairs(mains) do for _,b in ipairs(offs) do
    local legal=a.id~=b.id and a.loc~='INVTYPE_2HWEAPON'
    if a.unique and b.unique and linkItemID(a)==linkItemID(b) then legal=false end
@@ -292,6 +306,7 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
   for gi,g in ipairs(groups) do for _,opt in ipairs(g.opts) do for _,item in pairs(opt.items) do
    if item.unique then local id=linkItemID(item); if uniqueGroup[id] and uniqueGroup[id]~=gi then return false end; uniqueGroup[id]=gi end
   end end end
+  for _,group in ipairs(groups) do if #group.opts==0 then return false end end
   local states={}; local zero={}; for i=1,#keys do zero[i]=0 end
   local function stateKey(v) local a={}; for i=1,#v do a[i]=tostring(v[i]) end; return table.concat(a,':') end
   states[stateKey(zero)]={ratings=zero,base=0,set={}}
@@ -334,6 +349,7 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
   -- Equal upper bounds cannot improve the best result already found.
   if best and bound<=bestScore then return end
   if index>#order then
+   for slot in pairs(fixedSlots) do if not partial[slot] then return end end
    local value=score(partial,caps,scale,profile.priority)
    if value>bestScore then bestScore=value; best=copy(partial) end
    return
@@ -356,7 +372,7 @@ function WeightsWatcher.OptimizeSet(candidates, caps, scale, priority, normalize
     used[item.id]=nil; partial[slot]=nil
    end
   end
-  search(index+1,raw) -- empty slot is a valid candidate
+  if not fixedSlots[slot] then search(index+1,raw) end -- an unlocked slot may remain empty
  end
  if not dpSuccess then search(1,0) end
  set=best or {}
