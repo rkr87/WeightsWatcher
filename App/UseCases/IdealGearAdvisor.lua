@@ -163,22 +163,34 @@ end
 local function rankedEnchantAlternatives(link,choices,scale)
  local _,currentID=(link or ''):match('item:(%d+):(%d+)')
  local result,seen={},{}
+ local function matchesApplied(choice)
+  if not currentID or currentID=='0' then return false end
+  if choice.enchantID and tostring(choice.enchantID)==currentID then return true end
+  -- Proc effects are sometimes unobservable in the item tooltip; don't infer
+  -- an applied proc from missing stats unless its enchant ID matches exactly.
+  if choice.proc then return false end
+  return WeightsWatcher.IsIdealEnchantApplied and WeightsWatcher.IsIdealEnchantApplied(link,choice.stats,choice.proc,choice.name) or false
+ end
  local current
  if currentID and currentID~='0' then
   for _,choice in ipairs(choices or {}) do
-   if choice.enchantID and tostring(choice.enchantID)==currentID then current=copy(choice); current.applied=true; break end
+   if matchesApplied(choice) and (not current or (choice.score or 0)>(current.score or 0)) then
+    current=copy(choice); current.applied=true
+   end
   end
   if not current then
    local score=0
    if WeightsWatcher.EnchantWeight then local ok,value=pcall(WeightsWatcher.EnchantWeight,link,scale); if ok and type(value)=='number' then score=value end end
    current={name=Localise('enhancement.current'),score=score,stats={},reasons={},applied=true}
   end
-  result[#result+1]=current; seen[tostring(current.enchantID or currentID)]=true
+  result[#result+1]=current
  end
  local better={}
  for _,choice in ipairs(choices or {}) do
   local key=tostring(choice.enchantID or choice.name or '')
-  if not seen[key] and (choice.score or 0)>0 and #(choice.reasons or {})==0 then better[#better+1]=copy(choice) end
+  if not seen[key] and not matchesApplied(choice) and (choice.score or 0)>0 and #(choice.reasons or {})==0 then
+   better[#better+1]=copy(choice); seen[key]=true
+  end
  end
  table.sort(better,function(a,b) if a.score~=b.score then return a.score>b.score end return a.name<b.name end)
  for i=1,math.min(5,#better) do result[#result+1]=better[i] end

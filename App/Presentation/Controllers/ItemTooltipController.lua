@@ -205,10 +205,7 @@ function WeightsWatcher.displayItemStats(tooltip, ttname, sourceMethod, ...)
 						if weightScales[class][weight] and (not profileSettings or profileSettings.showInTooltips) then
 							local currentScore = itemReadModel.GetWeightScore(class, weight, link)
 							local compareScore, compareScore2, compareBareScore, compareBareScore2
-							str = "  " .. weight
-							if options.showClassNames == "Always" or ((options.showClassNames == "Others" or options.showClassNames == "Other Classes") and class ~= WeightsWatcher.playerClass) then
-								str = string.format(L["WEIGHT_CLASS_FORMAT"], str, ww_classDisplayNames[class])
-							end
+							str = weight
 							if compareLink then
 								compareScore = itemReadModel.GetWeightScore(class, weight, compareLink)
 								if showIdealWeights and #(bareItemInfo.sockets) == 0 then
