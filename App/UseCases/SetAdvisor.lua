@@ -96,7 +96,7 @@ function WeightsWatcher.SetSwapDeltas(link,class,name,requestedSlots,includeEnch
   table.insert(deltas,newScore-oldScore)
   for key,cap in pairs(caps) do if cap>0 and (oldTotals[key] or 0)>=cap and (totals[key] or 0)<cap then
    local format=integerWarnings and '%.0f' or '%.2f'
-   table.insert(warnings,Localise('set.target.warning',{slot=slotName(slot),stat=key,actual=string.format(format,totals[key] or 0),target=string.format(format,cap)}))
+   table.insert(warnings,Localise('set.target.warning',{stat=key,actual=string.format(format,totals[key] or 0),target=string.format(format,cap)}))
   end end
  end
  return deltas,warnings
@@ -328,9 +328,15 @@ local function calculateBestSet(class,name,base,diagnosticOnly)
   local counterfactual={}; for slot,current in pairs(set) do counterfactual[slot]=current end
   counterfactual[i]=originalSet[i]
   local slotDelta=final-score(counterfactual,caps,scale,profile.priority)
-  rows[#rows+1]={slot=slotName(i),targetSlot=i,link=item and item.link,where=item and item.where,sourceSlot=item and item.sourceSlot,bag=item and item.bag,bagSlot=item and item.bagSlot,idealEnchant=item and item.idealEnchant,enchantProc=item and item.enchantProc,idealEnchantStats=item and copy(item.idealEnchantStats or {}),idealEnchantTooltipChoices=item and copy(item.idealEnchantTooltipChoices or {}),idealEnchantAlternatives=item and copy(item.idealEnchantAlternatives or {}),idealGems=item and copy(item.idealGems or {}),gemSlotCount=item and item.gemSlotCount or 0,bonusGemSlots=item and item.bonusGemSlots or 0,score=item and item.score or 0,scoreBreakdown=item and copy(item.scoreBreakdown or {}),topCandidates=copy(topCandidatesBySlot[i] or {}),scoreDelta=slotDelta}
+  local slotCandidates=copy(topCandidatesBySlot[i] or {})
+  if item then
+   local selectedKey=itemKey(item.link)
+   for _,candidate in ipairs(slotCandidates) do if itemKey(candidate.link)==selectedKey then candidate.score=item.score or 0 end end
+   table.sort(slotCandidates,function(a,b) if (a.score or 0)~=(b.score or 0) then return (a.score or 0)>(b.score or 0) end; return (a.link or '')<(b.link or '') end)
+  end
+  rows[#rows+1]={slot=slotName(i),targetSlot=i,link=item and item.link,fixed=(savedProfile.fixedItems and (savedProfile.fixedItems[i] or savedProfile.fixedItems[tostring(i)])) and true or false,where=item and item.where,sourceSlot=item and item.sourceSlot,bag=item and item.bag,bagSlot=item and item.bagSlot,idealEnchant=item and item.idealEnchant,enchantProc=item and item.enchantProc,idealEnchantStats=item and copy(item.idealEnchantStats or {}),idealEnchantTooltipChoices=item and copy(item.idealEnchantTooltipChoices or {}),idealEnchantAlternatives=item and copy(item.idealEnchantAlternatives or {}),idealGems=item and copy(item.idealGems or {}),gemSlotCount=item and item.gemSlotCount or 0,bonusGemSlots=item and item.bonusGemSlots or 0,score=item and item.score or 0,scoreBreakdown=item and copy(item.scoreBreakdown or {}),topCandidates=slotCandidates,scoreDelta=slotDelta}
  end end
- return {class=class,name=name,delta=final-original,items=rows,
+ return {class=class,name=name,delta=final-original,totalScore=final,items=rows,
          bankOpen=bank and true or false,bankCached=(not bank and (function() local _,_,_,valid=Client.GetBankCache(); return valid end)()),bagCount=bagFound,bankCount=bankFound,
          skipped=skipped,uncached=uncached,scanErrors=scanErrors,bankSlots=bankSlots,bankBags=bankBags,caps=copy(caps),totals=totals,nodes=nodes,dominated=removed,optimal=true}
 
